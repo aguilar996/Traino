@@ -1,4 +1,4 @@
-# My Coach
+# Traino
 
 Primera versión del entrenador personal de Juan, diseñada para GitHub Pages.
 
