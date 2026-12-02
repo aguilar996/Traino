@@ -7,7 +7,7 @@ export default function App() {
   const [training, setTraining] = useState(false);
   if (training) return <WorkoutPlayer exercises={starterWorkout} onExit={() => setTraining(false)} />;
   return <main className="app-shell">
-    <header className="hero"><div><span className="eyebrow">MY COACH</span><h1>Hola, Juan</h1><p>Tu primera etapa: consistencia, pérdida de grasa y fuerza.</p></div><div className="avatar">JA</div></header>
+    <header className="hero"><div><span className="eyebrow">MY COACH</span><h1>Hola, JD</h1><p>Tu primera etapa: consistencia, pérdida de grasa y fuerza.</p></div><div className="avatar">JA</div></header>
     <section className="week-card"><div><span>ESTA SEMANA</span><h2>0 de 3 sesiones</h2></div><div className="rings"><i></i><i></i><i></i></div></section>
     <section className="today"><div className="today-top"><span className="pill">RECOMENDADO HOY</span><span>30 min</span></div><h2>Full Body Foundation</h2><p>Fuerza de cuerpo completo + caminadora inclinada</p>
       <div className="tags"><span><Dumbbell size={16}/> Mancuernas</span><span><Flame size={16}/> Grasa + músculo</span></div>
