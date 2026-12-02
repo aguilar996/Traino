@@ -1,6 +1,6 @@
 # Traino
 
-Primera versión del entrenador personal de Juan, diseñada para GitHub Pages.
+Primera versión del entrenador personal de JD, diseñada para GitHub Pages.
 
 ## Ejecutar
 
