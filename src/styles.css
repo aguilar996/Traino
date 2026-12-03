@@ -37,3 +37,6 @@ nav button{background:none;border:0;color:#6f8497;display:grid;gap:4px;justify-i
 .round.fast-forward{background:#28465e;color:#7edfaf;border:1px solid #3e617c}.round.fast-forward:hover{background:#31536d}
 .weight-panel,.progression-card{background:#0d2031;border:1px solid #1d3b53;border-radius:16px;padding:16px;margin:16px 0;text-align:left}.weight-panel>span,.progression-card small{color:#7edfaf;font-size:12px;font-weight:900;letter-spacing:.1em}.weight-stepper{display:flex;align-items:center;justify-content:space-between;margin-top:12px}.weight-stepper button{width:44px;height:44px;border:0;border-radius:50%;background:#173248;color:#fff;font-size:24px}.weight-stepper strong{font-size:24px}.progression-card strong{display:block;font-size:20px;margin-top:6px}.progression-card p{color:#a7bed2;margin:8px 0 0;line-height:1.45}
 .last-sets{display:grid;gap:8px;margin:14px 0}.last-sets div{display:flex;justify-content:space-between;background:#102538;border-radius:10px;padding:10px 12px}.last-sets span{color:#9bb0c1}.last-sets b{color:#eef6ff}.today-goal{border-top:1px solid #28465e;padding-top:14px;margin-top:14px}.today-goal>strong{font-size:22px;color:#7edfaf}.today-goal p{margin:8px 0 0}.today-goal p b{color:#eef6ff}
+.machine-settings .full-span{
+    grid-column:1/-1;
+}
