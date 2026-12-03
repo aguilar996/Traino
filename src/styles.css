@@ -40,3 +40,4 @@ nav button{background:none;border:0;color:#6f8497;display:grid;gap:4px;justify-i
 .machine-settings .full-span{
     grid-column:1/-1;
 }
+.goal-reached{display:flex;flex-direction:column;gap:5px;margin:18px 0;padding:16px 18px;border:1px solid #2c6c56;background:#12352f;border-radius:16px}.goal-reached strong{color:#7edfaf}.goal-reached span{color:#b9daca}.duration-picker{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;padding:12px;background:#0b1b2a;border-radius:14px}.duration-picker>span{display:flex;align-items:center;gap:7px;color:#a8bdcd}.duration-picker div{display:flex;gap:7px}.duration-picker button{border:1px solid #28465e;background:#102538;color:#a8bdcd;padding:9px 12px;border-radius:10px;cursor:pointer}.duration-picker button.active{border-color:#5ce1a6;background:#143d34;color:#7edfaf;font-weight:800}
