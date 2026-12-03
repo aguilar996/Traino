@@ -7,6 +7,17 @@ import type { CatalogExercise } from '../types/catalog';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
+const fmt = (seconds: number) =>
+  `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+
+const equipmentNames: Record<string, string> = {
+  dumbbells: 'Mancuernas',
+  bench: 'Banco ajustable',
+  bodyweight: 'Peso corporal',
+  treadmill: 'Precor Treadmill',
+  elliptical: 'Precor EFX Elliptical',
+  hoist: 'HOIST V4'
+};
 export function WorkoutPlayer({ exercises, onExit }: Props) {
   const [sessionExercises, setSessionExercises] = useState(exercises);
   const [index, setIndex] = useState(0);
