@@ -10,7 +10,7 @@ export function availableLoads(exercise: Exercise): LoadSelection[] {
   if (exercise.loadType === 'machine') return hoistV4Plates.map(p => ({ value:p.kg, unit:'kg' as const, label:`${p.lb} lb / ${p.kg} kg · Placa ${p.plate}` }));
   if (exercise.equipment.includes('kettlebell')) return kettlebellWeightsLb.map(value => ({ value, unit:'lb' as const, label:`${value} lb` }));
   if (exercise.equipment.includes('medicineball')) return medicineBallWeightsLb.map(value => ({ value, unit:'lb' as const, label:`${value} lb` }));
-  return dumbbellWeightsLb.map(value => ({ value, unit:'lb' as const, label:`${value} lb${exercise.unilateral === false ? ' por mano' : ''}` }));
+  return dumbbellWeightsLb.map(value => ({   value,   unit: 'lb' as const,   label: `${value} lb` }));
 }
 export function closestAvailableLoad(exercise:Exercise, value:number):LoadSelection|undefined { const loads=availableLoads(exercise); return loads.reduce((best,x)=>!best||Math.abs(x.value-value)<Math.abs(best.value-value)?x:best,undefined as LoadSelection|undefined); }
 export function stepAvailableLoad(exercise:Exercise,current:number,direction:-1|1):LoadSelection|undefined {
