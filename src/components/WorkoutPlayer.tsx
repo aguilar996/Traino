@@ -113,9 +113,11 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       {phase !== 'rest' && ex.equipment.includes('plyobox') && (
   <div className="weight-panel">
     <span>Altura del cajón</span>
+
     <div className="box-height-options">
       {plyoBoxHeightsIn.map(height => (
         <button
+          type="button"
           key={height}
           className={boxHeightIn === height ? 'active' : ''}
           onClick={() => setBoxHeightIn(height)}
@@ -124,11 +126,13 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
         </button>
       ))}
     </div>
+
     <small>
       Empieza con 16&quot;. Sube altura solo cuando el movimiento sea estable;
       no aumentes altura y carga a la vez.
     </small>
   </div>
+)}
       {phase !== 'rest' && (ex.mode !== 'reps' ? <div className="clock">{fmt(seconds)}</div> : <div className="rep-target">{descriptor}</div>)}
       <div className="set-progress" aria-label={`Serie ${setNo} de ${ex.sets}`}>{Array.from({ length: ex.sets }).map((_, i) => (<span key={i} className={`set-dot ${i < setNo ? 'filled' : ''}`} />))}</div>
       {ex.cardio && phase !== 'rest' && <div className="machine-settings"><strong>{ex.cardio.machine}</strong><span>Modo<b>{ex.cardio.program}</b></span>{ex.cardio.speedKph && <span>Velocidad<b>{ex.cardio.speedKph} km/h</b></span>}{ex.cardio.inclinePercent !== undefined && <span>Inclinación<b>{ex.cardio.inclinePercent}%</b></span>}{ex.cardio.resistance && <span>Resistencia<b>{ex.cardio.resistance}</b></span>}</div>}
