@@ -48,6 +48,20 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     if (setNo > 1) { setSetNo(s => s - 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
     if (index > 0) { const previous = exercises[index - 1]; setIndex(i => i - 1); setSetNo(previous.sets); setPhase('ready'); setPaused(true); setSeconds(previous.workSeconds ?? 0); }
   };
+  const goForward = () => {
+    if (setNo < ex.sets) {
+      setSetNo(n => n + 1);
+      setPhase('ready');
+      setPaused(true);
+      setSeconds(ex.workSeconds ?? 0);
+      return;
+    }
+    if (index < exercises.length - 1) {
+      setIndex(i => i + 1);
+      return;
+    }
+    setPhase('done');
+  };
   const beginRest = () => {
     if (ex.restSeconds <= 0) return prepareNext();
     setPhase('rest'); setSeconds(ex.restSeconds); setPaused(false);
@@ -61,7 +75,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={onExit}>Guardar y terminar</button></div></main>;
 
   return <main className="player">
-    <header className="player-head"><button className="ghost" onClick={goBack} disabled={index === 0 && setNo === 1 && phase === 'ready'}><ArrowLeft size={18}/> Volver</button><div className="workout-progress" aria-label={`Ejercicio ${index + 1} de ${exercises.length}`}>{exercises.map((item, i) => (<div className="progress-node-wrap" key={item.id}><span className={`progress-node ${i < index ? 'complete' : i === index ? 'current' : ''}`} />{i < exercises.length - 1 && <span className={`progress-line ${i < index ? 'complete' : ''}`} />}</div>))}</div><button className="ghost" onClick={() => setIndex(Math.min(index + 1, exercises.length - 1))}><SkipForward size={18}/></button></header>
+    <header className="player-head"><button className="ghost" onClick={goBack} disabled={index === 0 && setNo === 1 && phase === 'ready'}><ArrowLeft size={18}/> Volver</button><div className="workout-progress" aria-label={`Ejercicio ${index + 1} de ${exercises.length}`}>{exercises.map((item, i) => (<div className="progress-node-wrap" key={item.id}><span className={`progress-node ${i < index ? 'complete' : i === index ? 'current' : ''}`} />{i < exercises.length - 1 && <span className={`progress-line ${i < index ? 'complete' : ''}`} />}</div>))}</div><button className="ghost" onClick={goForward} disabled={index === exercises.length - 1 && setNo === ex.sets}><span>Siguiente</span><SkipForward size={18}/></button></header>
     <section className="exercise-card">
       <div className="pill">{phase === 'rest' ? 'DESCANSO AUTOMÁTICO' : phase === 'ready' ? 'PREPÁRATE' : ex.mode.toUpperCase()}</div>
       <h1>{phase === 'rest' ? 'Recupera y prepárate' : ex.nameEs}</h1>
