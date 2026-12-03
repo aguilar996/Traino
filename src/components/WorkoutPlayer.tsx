@@ -5,7 +5,7 @@ import { ExerciseVisual } from './ExerciseVisual';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
 import type { CatalogExercise } from '../types/catalog';
 import { completeWorkout, getLastSets, recordSet, startWorkout } from '../storage/history';
-import { getProgressionAdvice } from '../coach/progressionEngine';
+import { getProgressionAdvice } from '../coach/progressionEngine'; import { formatLoad, stepAvailableLoad } from '../coach/loadEngine'; import { plyoBoxHeightsIn } from '../data/equipment';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -22,7 +22,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   const [reps, setReps] = useState(10);
   const [weightValue, setWeightValue] = useState(20);
   const [weightUnit, setWeightUnit] = useState<'lb' | 'kg'>('lb');
-  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [boxHeightIn, setBoxHeightIn] = useState(16); const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
   const ex = sessionExercises[index];
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
@@ -32,7 +32,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
   const usesLoad = ex?.loadType === 'external' || ex?.loadType === 'machine';
-  const progression = useMemo(() => usesLoad ? getProgressionAdvice(lastSets) : null, [lastSets, usesLoad]);
+  const progression = useMemo(() => usesLoad ? getProgressionAdvice(lastSets, ex) : null, [lastSets, usesLoad]);
   const replacementOptions = useMemo(() => {
     if (!ex || !replaceReason) return [];
     return findReplacements(ex.id, replaceReason);
@@ -58,7 +58,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   useEffect(() => {
     if (!ex) return;
     setSetNo(1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); setReps(parseInt(ex.reps ?? '10', 10) || 10);
-    const advice = getProgressionAdvice(getLastSets(ex.id));
+    const advice = getProgressionAdvice(getLastSets(ex.id), ex);
     const suggested = advice?.recommendedWeight ?? Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
     setWeightValue(suggested); setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
   }, [index]);
@@ -107,9 +107,28 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       <h1>{phase === 'rest' ? 'Recupera y prepárate' : ex.nameEs}</h1><p className="english">{phase === 'rest' ? `Siguiente: ${ex.nameEs}` : ex.nameEn}</p>
       <div className={`visual ${phase === 'rest' ? 'rest-visual' : ''}`}>{phase === 'rest' ? <div className="rest-focus"><small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div><p>{setNo < ex.sets ? `Siguiente: ${ex.nameEs} · Serie ${setNo + 1}/${ex.sets}` : index < sessionExercises.length - 1 ? `Siguiente: ${sessionExercises[index + 1].nameEs}` : 'Último descanso'}</p></div> : <ExerciseVisual query={ex.exerciseDbQuery} fallback={ex.nameEs} mode={ex.mode} />}</div>
       {phase !== 'rest' && <div className="machine-settings"><strong>Equipo necesario</strong><span style={{gridColumn:'1/-1'}}><b>{ex.equipment.map(e => equipmentNames[e] ?? e).join(' + ')}</b></span>{usesLoad && <span>{progression?.recommendedWeight ? 'Peso recomendado hoy' : 'Peso recomendado'}<b>{progression?.recommendedWeight ? `${progression.recommendedWeight} ${progression.unit ?? weightUnit}${ex.loadType === 'external' ? ' por mano' : ''}` : ex.weightSuggestion ?? 'Carga externa'}</b></span>}<span className={!usesLoad ? 'full-span' : ''}>Objetivo<b>{descriptor}</b></span></div>}
-      {phase !== 'rest' && ex.mode === 'reps' && usesLoad && <div className="weight-panel"><span>Peso usado</span><div className="weight-stepper"><button onClick={() => setWeightValue(value => Math.max(weightUnit === 'kg' ? 2.5 : 5, value - (weightUnit === 'kg' ? 2.5 : 5)))}>−</button><strong>{weightValue} {weightUnit}</strong><button onClick={() => setWeightValue(value => value + (weightUnit === 'kg' ? 2.5 : 5))}>+</button></div></div>}
+      {phase !== 'rest' && ex.mode === 'reps' && usesLoad && <div className="weight-panel"><span>Peso usado</span><div className="weight-stepper"><button onClick={() => setWeightValue(value => stepAvailableLoad(ex, value, -1)?.value ?? value)}>−</button><strong>{formatLoad(ex, weightValue)}</strong><button onClick={() => setWeightValue(value => stepAvailableLoad(ex, value, 1)?.value ?? value)}>+</button></div></div>}
       {phase !== 'rest' && ex.mode === 'reps' && usesLoad && progression && <div className="progression-card"><small>ÚLTIMA SESIÓN</small>{lastSets[0]?.weightValue && <strong>{lastSets[0].weightValue} {lastSets[0].weightUnit ?? 'lb'} por mancuerna</strong>}<div className="last-sets">{lastSets.map(set => <div key={`${set.exerciseId}-${set.setNumber}`}><span>Serie {set.setNumber}</span><b>{set.reps ?? '—'} reps</b></div>)}</div><div className="today-goal"><small>HOY</small><strong>{progression.recommendedWeight ?? weightValue} {progression.unit ?? weightUnit} por mancuerna</strong><p>{progression.message}</p><p>Meta con esta carga: <b>12 / 12 / 12</b>.</p></div></div>}
       {phase !== 'rest' && ex.mode === 'reps' && !usesLoad && lastSets.length > 0 && <div className="progression-card"><small>ÚLTIMA SESIÓN</small><div className="last-sets">{lastSets.map(set => <div key={`${set.exerciseId}-${set.setNumber}`}><span>Serie {set.setNumber}</span><b>{set.reps ?? '—'} reps</b></div>)}</div><div className="today-goal"><small>HOY</small><p>Intenta igualar o superar tus repeticiones con técnica sólida.</p></div></div>}
+      {phase !== 'rest' && ex.equipment.includes('plyobox') && (
+  <div className="weight-panel">
+    <span>Altura del cajón</span>
+    <div className="box-height-options">
+      {plyoBoxHeightsIn.map(height => (
+        <button
+          key={height}
+          className={boxHeightIn === height ? 'active' : ''}
+          onClick={() => setBoxHeightIn(height)}
+        >
+          {height}&quot;
+        </button>
+      ))}
+    </div>
+    <small>
+      Empieza con 16&quot;. Sube altura solo cuando el movimiento sea estable;
+      no aumentes altura y carga a la vez.
+    </small>
+  </div>
       {phase !== 'rest' && (ex.mode !== 'reps' ? <div className="clock">{fmt(seconds)}</div> : <div className="rep-target">{descriptor}</div>)}
       <div className="set-progress" aria-label={`Serie ${setNo} de ${ex.sets}`}>{Array.from({ length: ex.sets }).map((_, i) => (<span key={i} className={`set-dot ${i < setNo ? 'filled' : ''}`} />))}</div>
       {ex.cardio && phase !== 'rest' && <div className="machine-settings"><strong>{ex.cardio.machine}</strong><span>Modo<b>{ex.cardio.program}</b></span>{ex.cardio.speedKph && <span>Velocidad<b>{ex.cardio.speedKph} km/h</b></span>}{ex.cardio.inclinePercent !== undefined && <span>Inclinación<b>{ex.cardio.inclinePercent}%</b></span>}{ex.cardio.resistance && <span>Resistencia<b>{ex.cardio.resistance}</b></span>}</div>}
