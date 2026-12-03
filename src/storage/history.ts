@@ -42,3 +42,19 @@ export function getHistory(): WorkoutHistoryEntry[] { return readAll(); }
 export function getLastSets(exerciseId: string, limit = 3): SetResult[] {
   return readAll().flatMap(w => w.sets).filter(s => s.exerciseId === exerciseId).sort((a,b) => b.completedAt.localeCompare(a.completedAt)).slice(0,limit);
 }
+
+export function getWorkout(workoutId: string): WorkoutHistoryEntry | undefined {
+  return readAll().find(item => item.id === workoutId);
+}
+
+export function getCompletedThisWeek(now = new Date()): number {
+  const day = now.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(now.getDate() + diffToMonday);
+
+  return readAll().filter(item =>
+    item.completedAt && new Date(item.completedAt) >= start
+  ).length;
+}
