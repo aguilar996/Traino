@@ -56,8 +56,19 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={onExit}>Guardar y terminar</button></div></main>;
 
   return <main className="player">
-    <header className="player-head"><button className="ghost" onClick={onExit}>Salir</button><span>{index + 1}/{exercises.length}</span><button className="ghost" onClick={() => setIndex(Math.min(index + 1, exercises.length - 1))}><SkipForward size={18}/></button></header>
-    <section className="exercise-card">
+   <header className="player-head">
+  <button className="ghost" onClick={onExit}>Salir</button>
+  <div className="workout-progress" aria-label={`Ejercicio ${index + 1} de ${exercises.length}`}>
+    {exercises.map((item, i) => (
+      <div className="progress-node-wrap" key={item.id}>
+        <span className={`progress-node ${i < index ? 'complete' : i === index ? 'current' : ''}`} />
+        {i < exercises.length - 1 && <span className={`progress-line ${i < index ? 'complete' : ''}`} />}
+      </div>
+    ))}
+  </div>
+  <button className="ghost" onClick={() => setIndex(Math.min(index + 1, exercises.length - 1))}><SkipForward size={18}/></button>
+</header>
+ <section className="exercise-card">
       <div className="pill">{phase === 'rest' ? 'DESCANSO AUTOMÁTICO' : phase === 'ready' ? 'PREPÁRATE' : ex.mode.toUpperCase()}</div>
       <h1>{phase === 'rest' ? 'Recupera y prepárate' : ex.nameEs}</h1>
       <p className="english">{phase === 'rest' ? `Siguiente: ${ex.nameEs}` : ex.nameEn}</p>
@@ -70,7 +81,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       </div>}
 
       {phase === 'rest' || ex.mode !== 'reps' ? <div className="clock">{fmt(seconds)}</div> : <div className="rep-target">{descriptor}</div>}
-      <div className="setline">Serie {setNo} de {ex.sets}</div>
+      <div className="set-progress" aria-label={`Serie ${setNo} de ${ex.sets}`}>   {Array.from({ length: ex.sets }).map((_, i) => (     <span key={i} className={`set-dot ${i < setNo ? 'filled' : ''}`} />   ))} </div>
 
       {ex.cardio && phase !== 'rest' && <div className="machine-settings"><strong>{ex.cardio.machine}</strong><span>Modo<b>{ex.cardio.program}</b></span>{ex.cardio.speedKph && <span>Velocidad<b>{ex.cardio.speedKph} km/h</b></span>}{ex.cardio.inclinePercent !== undefined && <span>Inclinación<b>{ex.cardio.inclinePercent}%</b></span>}{ex.cardio.resistance && <span>Resistencia<b>{ex.cardio.resistance}</b></span>}</div>}
 
