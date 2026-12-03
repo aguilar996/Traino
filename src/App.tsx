@@ -6,7 +6,7 @@ import { getCompletedThisWeek } from './storage/history';
 
 export default function App() {
   const [training, setTraining] = useState(false);
-  const [weeklyDone, setWeeklyDone] = useState(() => getCompletedThisWeek());
+  const [weeklyDone, setWeeklyDone] = useState(() => Math.min(getCompletedThisWeek(), 3));
   const refreshWeekly = () => setWeeklyDone(Math.min(getCompletedThisWeek(), 3));
   useEffect(() => { if (!training) refreshWeekly(); }, [training]);
 
