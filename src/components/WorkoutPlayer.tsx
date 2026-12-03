@@ -115,7 +115,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   };
   const chooseReplacement = (replacement: Exercise) => {
     setSessionExercises(current => current.map((item, i) => i === index ? replacement : item));
-    setPhase('ready'); setPaused(true); setNo(1); setSeconds(replacement.workSeconds ?? 0);
+    setPhase('ready'); setPaused(true); setSetNo(1); setSeconds(replacement.workSeconds ?? 0);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10); setReplaceOpen(false); setReplaceReason(null);
   };
 
