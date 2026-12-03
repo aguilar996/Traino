@@ -1,86 +1,12 @@
 import type { Exercise } from '../types/workout';
-import { exerciseCatalog } from './exercises';
-
-export type PlanId = 'A' | 'B' | 'C' | 'OPTIONAL';
-export type WorkoutDuration = 30 | 45;
-
-export interface WorkoutPlan {
-  id: PlanId;
-  name: string;
-  subtitle: string;
-  duration: WorkoutDuration;
-  exercises: Exercise[];
-}
-
-function fromCatalog(id: string, sets?: number): Exercise {
-  const item = exerciseCatalog.find(exercise => exercise.id === id);
-  if (!item) throw new Error(`Exercise not found in catalog: ${id}`);
-  return {
-    id: item.id,
-    nameEs: item.nameEs,
-    nameEn: item.nameEn,
-    mode: item.mode,
-    equipment: item.equipment,
-    sets: sets ?? item.defaultSets,
-    reps: item.repRange ? `${item.repRange[0]}–${item.repRange[1]}` : undefined,
-    workSeconds: item.workSeconds,
-    restSeconds: item.restSeconds,
-    weightSuggestion: item.weightSuggestion,
-    coaching: item.coaching,
-    exerciseDbQuery: item.visualFile,
-    alternatives: []
-  };
-}
-
-const treadmillWarmup: Exercise = {
-  id:'treadmill-warmup', nameEs:'Calentamiento en caminadora', nameEn:'Treadmill Warm-up',
-  mode:'cardio', equipment:['treadmill'], sets:1, workSeconds:240, restSeconds:20,
-  coaching:['Camina erguido y sin sostenerte','Mantén un ritmo que permita hablar en frases cortas'],
-  cardio:{machine:'Precor Treadmill',program:'MANUAL',speedKph:5.2,inclinePercent:3}, alternatives:[]
-};
-
-const ellipticalWarmup: Exercise = {
-  id:'elliptical-warmup', nameEs:'Calentamiento en elíptica', nameEn:'Elliptical Warm-up',
-  mode:'cardio', equipment:['elliptical'], sets:1, workSeconds:240, restSeconds:20,
-  coaching:['Mantén el torso alto','Usa un ritmo continuo y controlado'],
-  cardio:{machine:'Precor EFX Elliptical',program:'MANUAL',resistance:5,crossRamp:12}, alternatives:[]
-};
-
-const treadmillFinisher: Exercise = {
-  id:'treadmill-finisher', nameEs:'Final en caminadora inclinada', nameEn:'Incline Treadmill Finisher',
-  mode:'cardio', equipment:['treadmill'], sets:1, workSeconds:300, restSeconds:0,
-  coaching:['No corras si pierdes estabilidad','Reduce primero la inclinación si el esfuerzo supera 8/10'],
-  cardio:{machine:'Precor Treadmill',program:'MANUAL',speedKph:5.5,inclinePercent:6}, alternatives:[]
-};
-
-const ellipticalFinisher: Exercise = {
-  id:'elliptical-finisher', nameEs:'Final en elíptica', nameEn:'Elliptical Finisher',
-  mode:'cardio', equipment:['elliptical'], sets:1, workSeconds:300, restSeconds:0,
-  coaching:['Mantén una cadencia constante','Sube resistencia antes que perder postura'],
-  cardio:{machine:'Precor EFX Elliptical',program:'MANUAL',resistance:8,crossRamp:16}, alternatives:[]
-};
-
-function setsFor(duration: WorkoutDuration) { return duration === 45 ? 3 : 2; }
-
-export function buildWorkoutPlan(id: PlanId, duration: WorkoutDuration): WorkoutPlan {
-  const sets = setsFor(duration);
-  const plans: Record<PlanId, Omit<WorkoutPlan,'duration'>> = {
-    A: {
-      id:'A', name:'Full Body A', subtitle:'Fuerza base · Piernas, pecho y espalda',
-      exercises:[treadmillWarmup,fromCatalog('goblet-squat',sets),fromCatalog('db-bench',sets),fromCatalog('db-row',sets),fromCatalog('db-rdl',sets),fromCatalog('plank',sets),treadmillFinisher]
-    },
-    B: {
-      id:'B', name:'Full Body B', subtitle:'Espalda, hombros y trabajo unilateral',
-      exercises:[ellipticalWarmup,fromCatalog('db-reverse-lunge',sets),fromCatalog('hoist-lat-pulldown',sets),fromCatalog('db-shoulder-press',sets),fromCatalog('hoist-row',sets),fromCatalog('dead-bug',sets),ellipticalFinisher]
-    },
-    C: {
-      id:'C', name:'Full Body C', subtitle:'Fuerza completa + acondicionamiento',
-      exercises:[treadmillWarmup,fromCatalog('goblet-squat',sets),fromCatalog('hoist-chest-press',sets),fromCatalog('hoist-row',sets),fromCatalog('db-rdl',sets),fromCatalog('hanging-knee-raise',sets),treadmillFinisher]
-    },
-    OPTIONAL: {
-      id:'OPTIONAL', name:'Cardio + Core opcional', subtitle:'Objetivo semanal alcanzado · Sesión ligera',
-      exercises:[ellipticalWarmup,fromCatalog('dead-bug',2),fromCatalog('plank',2),ellipticalFinisher]
-    }
-  };
-  return { ...plans[id], duration };
+import { generateStrengthBlock } from '../coach/workoutGenerator';
+export type PlanId='A'|'B'|'C'|'OPTIONAL'; export type WorkoutDuration=30|45;
+export interface WorkoutPlan{id:PlanId;name:string;subtitle:string;duration:WorkoutDuration;exercises:Exercise[]}
+const treadmill=(finish=false):Exercise=>({id:finish?'treadmill-finisher':'treadmill-warmup',nameEs:finish?'Final en caminadora inclinada':'Calentamiento en caminadora',nameEn:finish?'Incline Treadmill Finisher':'Treadmill Warm-up',mode:'cardio',equipment:['treadmill'],sets:1,workSeconds:finish?300:240,restSeconds:finish?0:20,coaching:['Camina erguido y sin sostenerte','Mantén un ritmo controlado'],cardio:{machine:'Precor Treadmill',program:'MANUAL',speedKph:finish?5.5:5.2,inclinePercent:finish?6:3},alternatives:[]});
+const elliptical=(finish=false):Exercise=>({id:finish?'elliptical-finisher':'elliptical-warmup',nameEs:finish?'Final en elíptica':'Calentamiento en elíptica',nameEn:finish?'Elliptical Finisher':'Elliptical Warm-up',mode:'cardio',equipment:['elliptical'],sets:1,workSeconds:finish?300:240,restSeconds:finish?0:20,coaching:['Mantén el torso alto','Usa ritmo continuo'],cardio:{machine:'Precor EFX Elliptical',program:'MANUAL',resistance:finish?8:5,crossRamp:finish?16:12},alternatives:[]});
+export function buildWorkoutPlan(id:PlanId,duration:WorkoutDuration):WorkoutPlan{
+ const names={A:['Full Body A','Fuerza base · Piernas, pecho y espalda'],B:['Full Body B','Espalda, hombros y trabajo unilateral'],C:['Full Body C','Fuerza completa + acondicionamiento'],OPTIONAL:['Cardio + Core opcional','Objetivo semanal alcanzado · Sesión ligera']} as const;
+ if(id==='OPTIONAL')return{id,name:names[id][0],subtitle:names[id][1],duration,exercises:[elliptical(),...generateStrengthBlock('B',30).filter(x=>x.id==='dead-bug'||x.mode==='timer').slice(0,2),elliptical(true)]};
+ const warm=id==='B'?elliptical():treadmill(); const finish=id==='B'?elliptical(true):treadmill(true);
+ return{id,name:names[id][0],subtitle:names[id][1],duration,exercises:[warm,...generateStrengthBlock(id,duration),finish]};
 }
