@@ -2,55 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
 import type { Exercise } from '../types/workout';
 import { ExerciseVisual } from './ExerciseVisual';
+import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
+import type { CatalogExercise } from '../types/catalog';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
-type ReplaceReason = 'occupied' | 'variation' | 'easier' | 'harder';
-
-interface ReplacementOption {
-  exercise: Exercise;
-  reasons: ReplaceReason[];
-  note: string;
-}
-
-const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-const equipmentNames: Record<string,string> = { dumbbells:'Mancuernas', bench:'Banco ajustable', bodyweight:'Peso corporal', treadmill:'Precor Treadmill', elliptical:'Precor EFX Elliptical', hoist:'HOIST V4' };
-
-const replacementCatalog: Record<string, ReplacementOption[]> = {
-  'db-row': [
-    {
-      exercise: { id:'hoist-row', nameEs:'Remo sentado en HOIST', nameEn:'HOIST Seated Mid Row', mode:'reps', equipment:['hoist'], sets:3, reps:'10–12', restSeconds:45, weightSuggestion:'20–30 kg', coaching:['Pecho alto','Lleva los codos hacia atrás','Regresa el peso de forma controlada'], alternatives:['db-row'] },
-      reasons:['occupied','variation','easier'], note:'Mismo patrón de tirón horizontal, con mayor estabilidad.'
-    },
-    {
-      exercise: { id:'db-bent-row', nameEs:'Remo inclinado con dos mancuernas', nameEn:'Dumbbell Bent-Over Row', mode:'reps', equipment:['dumbbells'], sets:3, reps:'10–12', restSeconds:45, weightSuggestion:'15–25 lb por mano', coaching:['Mantén la espalda neutra','Lleva ambos codos hacia la cadera','No uses impulso'], alternatives:['db-row'] },
-      reasons:['occupied','variation','harder'], note:'No requiere banco y mantiene el trabajo de espalda.'
-    }
-  ],
-  'goblet-squat': [
-    {
-      exercise: { id:'bodyweight-squat', nameEs:'Sentadilla con peso corporal', nameEn:'Bodyweight Squat', mode:'reps', equipment:['bodyweight'], sets:3, reps:'12–15', restSeconds:40, coaching:['Pecho alto','Rodillas siguen los pies','Mantén todo el pie apoyado'], alternatives:['goblet-squat'] },
-      reasons:['occupied','easier'], note:'Mismo patrón, sin carga externa.'
-    }
-  ],
-  'db-bench': [
-    {
-      exercise: { id:'hoist-chest-press', nameEs:'Press de pecho en HOIST', nameEn:'HOIST Vertical Chest Press', mode:'reps', equipment:['hoist'], sets:3, reps:'8–12', restSeconds:60, weightSuggestion:'15–25 kg', coaching:['Ajusta el asiento','Mantén la espalda apoyada','Extiende sin bloquear los codos'], alternatives:['db-bench'] },
-      reasons:['occupied','variation','easier'], note:'Mismo empuje de pecho, con trayectoria más estable.'
-    },
-    {
-      exercise: { id:'incline-pushup', nameEs:'Flexiones inclinadas', nameEn:'Incline Push-up', mode:'reps', equipment:['bench','bodyweight'], sets:3, reps:'8–15', restSeconds:45, coaching:['Cuerpo en línea recta','Pecho hacia el banco','Empuja el banco sin elevar la cadera'], alternatives:['db-bench'] },
-      reasons:['occupied','easier','variation'], note:'Alternativa de pecho con peso corporal.'
-    }
-  ],
-  'plank': [
-    {
-      exercise: { id:'dead-bug', nameEs:'Dead bug', nameEn:'Dead Bug', mode:'reps', equipment:['bodyweight'], sets:3, reps:'8 por lado', restSeconds:25, coaching:['Espalda baja apoyada','Extiende brazo y pierna opuestos','Muévete lentamente'], alternatives:['plank'] },
-      reasons:['variation','easier'], note:'Core estable con menor carga sobre hombros.'
-    }
-  ]
-};
-
 export function WorkoutPlayer({ exercises, onExit }: Props) {
   const [sessionExercises, setSessionExercises] = useState(exercises);
   const [index, setIndex] = useState(0);
@@ -59,7 +15,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   const [paused, setPaused] = useState(true);
   const [reps, setReps] = useState(10);
   const [replaceOpen, setReplaceOpen] = useState(false);
-  const [replaceReason, setReplaceReason] = useState<ReplaceReason | null>(null);
+  const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
   const ex = sessionExercises[index];
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
@@ -67,9 +23,8 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
   const replacementOptions = useMemo(() => {
     if (!ex || !replaceReason) return [];
-    return (replacementCatalog[ex.id] ?? []).filter(option => option.reasons.includes(replaceReason));
+    return findReplacements(ex.id, replaceReason);
   }, [ex, replaceReason]);
-
   useEffect(() => {
     const request = async () => { try { if ('wakeLock' in navigator) wakeLock.current = await navigator.wakeLock.request('screen'); } catch {} };
     request(); return () => { wakeLock.current?.release(); };
@@ -113,12 +68,27 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     else if (index < sessionExercises.length - 1) setIndex(i => i + 1);
     else setPhase('done');
   };
-  const chooseReplacement = (replacement: Exercise) => {
+  const catalogToWorkoutExercise = (item: CatalogExercise): Exercise => ({
+    id: item.id,
+    nameEs: item.nameEs,
+    nameEn: item.nameEn,
+    mode: item.mode,
+    equipment: item.equipment,
+    sets: item.defaultSets,
+    reps: item.repRange ? `${item.repRange[0]}–${item.repRange[1]}` : undefined,
+    workSeconds: item.workSeconds,
+    restSeconds: item.restSeconds,
+    weightSuggestion: item.weightSuggestion,
+    coaching: item.coaching,
+    exerciseDbQuery: item.visualFile,
+    alternatives: []
+  });
+  const chooseReplacement = (catalogExercise: CatalogExercise) => {
+    const replacement = catalogToWorkoutExercise(catalogExercise);
     setSessionExercises(current => current.map((item, i) => i === index ? replacement : item));
     setPhase('ready'); setPaused(true); setSeconds(replacement.workSeconds ?? 0);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10); setReplaceOpen(false); setReplaceReason(null);
   };
-
   if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={onExit}>Guardar y terminar</button></div></main>;
 
   return <main className="player">
