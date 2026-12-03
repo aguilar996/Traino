@@ -10,3 +10,42 @@ height:auto;;border-radius:24px;background:linear-gradient(145deg,#112a3e,#0b192
     margin-top:8px;
     color:#7890a4;
     line-height:1.4;}.visual-fallback{min-height:180px}.visual:has(.exercise-media){padding:10px}
+/* Exercise visual - prevent attribution clipping */
+.visual {
+    min-height: 240px;
+    height: auto;
+    overflow: visible;
+}
+
+.exercise-media {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    border-radius: 22px;
+}
+
+.exercise-media img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: 185px;
+    object-fit: contain;
+    border-radius: 18px;
+}
+
+.exercise-media small {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    padding: 0 12px;
+    text-align: center;
+    line-height: 1.4;
+    white-space: normal;
+    overflow: visible;
+    color: #7890a4;
+}
