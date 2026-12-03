@@ -8,6 +8,7 @@ import { completeWorkout, recordSet, startWorkout } from '../storage/history';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
+
 const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 const equipmentNames: Record<string,string> = { dumbbells:'Mancuernas', bench:'Banco ajustable', bodyweight:'Peso corporal', treadmill:'Precor Treadmill', elliptical:'Precor EFX Elliptical', hoist:'HOIST V4' };
 
@@ -30,6 +31,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     if (!ex || !replaceReason) return [];
     return findReplacements(ex.id, replaceReason);
   }, [ex, replaceReason]);
+
   useEffect(() => {
     const request = async () => { try { if ('wakeLock' in navigator) wakeLock.current = await navigator.wakeLock.request('screen'); } catch {} };
     request(); return () => { wakeLock.current?.release(); };
@@ -52,58 +54,63 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     setSetNo(1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); setReps(parseInt(ex.reps ?? '10', 10) || 10);
   }, [index]);
 
-  const start = () => { if (!workoutId.current) workoutId.current = startWorkout('Full Body Foundation'); setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
+  const ensureWorkout = () => {
+    if (!workoutId.current) workoutId.current = startWorkout('Full Body Foundation');
+    return workoutId.current;
+  };
+
+  const start = () => { ensureWorkout(); setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
+
   const goBack = () => {
     if (index === 0 && setNo === 1 && phase === 'ready') { onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
     if (setNo > 1) { setSetNo(s => s - 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
     if (index > 0) { const previous = sessionExercises[index - 1]; setIndex(i => i - 1); setSetNo(previous.sets); setPhase('ready'); setPaused(true); setSeconds(previous.workSeconds ?? 0); }
   };
-  const goForward = () => {
-    if (setNo < ex.sets) { setSetNo(n => n + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
-    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); return; }
-    setPhase('done');
-  };
+
   const recordCurrentSet = () => {
-    if (!workoutId.current) workoutId.current = startWorkout('Full Body Foundation');
-    recordSet(workoutId.current, {
-      exerciseId: ex.id,
-      exerciseName: ex.nameEs,
-      setNumber: setNo,
-      reps: ex.mode === 'reps' ? reps : undefined,
-      weightText: ex.weightSuggestion,
-      completedAt: new Date().toISOString()
-    });
+    const id = ensureWorkout();
+    recordSet(id, { exerciseId: ex.id, exerciseName: ex.nameEs, setNumber: setNo, reps: ex.mode === 'reps' ? reps : undefined, weightText: ex.weightSuggestion, completedAt: new Date().toISOString() });
   };
-  const confirmAndRest = () => { recordCurrentSet(); beginRest(); };
+
   const beginRest = () => {
     if (ex.restSeconds <= 0) return prepareNext();
     setPhase('rest'); setSeconds(ex.restSeconds); setPaused(false);
   };
+
+  const confirmAndRest = () => { recordCurrentSet(); beginRest(); };
+
   const prepareNext = () => {
     if (setNo < ex.sets) { setSetNo(s => s + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); }
     else if (index < sessionExercises.length - 1) setIndex(i => i + 1);
     else setPhase('done');
   };
+
+  const goForward = () => {
+    if (phase === 'work' && ex.mode !== 'reps') { recordCurrentSet(); beginRest(); return; }
+    if (phase === 'confirm') { confirmAndRest(); return; }
+    if (phase === 'rest') { prepareNext(); return; }
+    if (setNo < ex.sets) { setSetNo(n => n + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
+    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); return; }
+    setPhase('done');
+  };
+
   const catalogToWorkoutExercise = (item: CatalogExercise): Exercise => ({
     id:item.id,nameEs:item.nameEs,nameEn:item.nameEn,mode:item.mode,equipment:item.equipment,
     sets:item.defaultSets,reps:item.repRange ? `${item.repRange[0]}–${item.repRange[1]}` : undefined,
     workSeconds:item.workSeconds,restSeconds:item.restSeconds,weightSuggestion:item.weightSuggestion,
     coaching:item.coaching,exerciseDbQuery:item.visualFile,alternatives:[]
   });
+
   const chooseReplacement = (catalogExercise: CatalogExercise) => {
     const replacement = catalogToWorkoutExercise(catalogExercise);
     setSessionExercises(current => current.map((item, i) => i === index ? replacement : item));
     setPhase('ready'); setPaused(true); setSeconds(replacement.workSeconds ?? 0);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10); setReplaceOpen(false); setReplaceReason(null);
   };
- const saveAndExit = () => {
-  if (workoutId.current) {
-    completeWorkout(workoutId.current);
-  }
 
-  onExit();
-};
+  const saveAndExit = () => { if (workoutId.current) completeWorkout(workoutId.current); onExit(); };
+
   if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={saveAndExit}>Guardar y terminar</button></div></main>;
 
   return <main className="player">
@@ -124,7 +131,6 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       {phase !== 'rest' && <ul className="cues">{ex.coaching.map(c => <li key={c}>{c}</li>)}</ul>}
       {phase !== 'rest' && <button className="replace" onClick={() => { setReplaceOpen(true); setReplaceReason(null); }}>Reemplazar ejercicio</button>}
     </section>
-
     {replaceOpen && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Reemplazar ejercicio"><div className="replace-sheet"><button className="replace-close" onClick={() => setReplaceOpen(false)} aria-label="Cerrar"><X/></button><h2>Reemplazar {ex.nameEs}</h2>{!replaceReason ? <><p>¿Por qué quieres cambiarlo?</p><div className="reason-grid"><button onClick={() => setReplaceReason('occupied')}>Equipo ocupado</button><button onClick={() => setReplaceReason('variation')}>Otra variante</button><button onClick={() => setReplaceReason('easier')}>Muy difícil</button><button onClick={() => setReplaceReason('harder')}>Muy fácil</button></div></> : <><button className="reason-back" onClick={() => setReplaceReason(null)}>← Cambiar motivo</button><div className="replacement-list">{replacementOptions.length ? replacementOptions.map(option => <button key={option.exercise.id} className="replacement-option" onClick={() => chooseReplacement(option.exercise)}><strong>{option.exercise.nameEs}</strong><span>{option.exercise.equipment.map(e => equipmentNames[e] ?? e).join(' + ')}</span><small>{option.note}</small></button>) : <div className="no-replacement"><strong>No hay una alternativa validada para este motivo todavía.</strong><p>Mantén el ejercicio actual o selecciona otro motivo.</p></div>}</div></>}</div></div>}
   </main>;
 }
