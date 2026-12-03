@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
-import type { Exercise } from './types/workout';
+import type { Exercise } from '../types/workout';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
