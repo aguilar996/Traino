@@ -4,6 +4,8 @@ export interface SetResult {
   setNumber: number;
   reps?: number;
   weightText?: string;
+  weightValue?: number;
+  weightUnit?: 'lb' | 'kg';
   completedAt: string;
 }
 
