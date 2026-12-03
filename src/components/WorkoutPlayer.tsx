@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import type { Exercise } from '../types/workout';
+import { ExerciseVisual } from './ExerciseVisual';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -80,7 +81,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       <div className="pill">{phase === 'rest' ? 'DESCANSO AUTOMÁTICO' : phase === 'ready' ? 'PREPÁRATE' : ex.mode.toUpperCase()}</div>
       <h1>{phase === 'rest' ? 'Recupera y prepárate' : ex.nameEs}</h1>
       <p className="english">{phase === 'rest' ? `Siguiente: ${ex.nameEs}` : ex.nameEn}</p>
-      <div className={`visual ${phase === 'rest' ? 'rest-visual' : ''}`}>{phase === 'rest' ? <div className="rest-focus"><small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div><p>{setNo < ex.sets ? `Siguiente: ${ex.nameEs} · Serie ${setNo + 1}/${ex.sets}` : index < exercises.length - 1 ? `Siguiente: ${exercises[index + 1].nameEs}` : 'Último descanso'}</p></div> : <><div className="silhouette">{ex.mode === 'cardio' ? '🏃' : ex.mode === 'timer' ? '⏱️' : '🏋️'}</div><small>GIF de ExerciseDB</small></>}</div>
+      <div className={`visual ${phase === 'rest' ? 'rest-visual' : ''}`}>{phase === 'rest' ? <div className="rest-focus"><small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div><p>{setNo < ex.sets ? `Siguiente: ${ex.nameEs} · Serie ${setNo + 1}/${ex.sets}` : index < exercises.length - 1 ? `Siguiente: ${exercises[index + 1].nameEs}` : 'Último descanso'}</p></div> : <ExerciseVisual query={ex.exerciseDbQuery} fallback={ex.nameEs} />}</div>
 
       {phase !== 'rest' && <div className="machine-settings">
         <strong>Equipo necesario</strong><span style={{gridColumn:'1/-1'}}><b>{ex.equipment.map(e => equipmentNames[e] ?? e).join(' + ')}</b></span>
