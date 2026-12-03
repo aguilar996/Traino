@@ -1,27 +1,18 @@
 import type { SetResult } from '../types/history';
+import type { Exercise } from '../types/workout';
+import { closestAvailableLoad, stepAvailableLoad } from './loadEngine';
 
-export interface ProgressionAdvice {
-  lastSummary: string;
-  recommendedWeight?: number;
-  unit?: 'lb' | 'kg';
-  message: string;
-}
-
-export function getProgressionAdvice(lastSets: SetResult[], repMin = 8, repMax = 12): ProgressionAdvice | null {
-  if (!lastSets.length) return null;
-  const reps = lastSets.map(set => set.reps).filter((value): value is number => typeof value === 'number');
-  const weighted = lastSets.filter(set => typeof set.weightValue === 'number');
-  const weight = weighted[0]?.weightValue;
-  const unit = weighted[0]?.weightUnit;
-  const lastSummary = `${weight ? `${weight} ${unit ?? 'lb'} · ` : ''}${reps.join(' / ')} reps`;
-  if (!reps.length) return { lastSummary, message: 'Repite el bloque e intenta mantener una técnica sólida.' };
-  if (weight && reps.every(rep => rep >= repMax)) {
-    const step = unit === 'kg' ? 2.5 : 5;
-    return { lastSummary, recommendedWeight: weight + step, unit, message: `Completaste el máximo del rango. Prueba ${weight + step} ${unit ?? 'lb'}.` };
-  }
-  if (weight && reps.filter(rep => rep < repMin).length >= 2) {
-    const step = unit === 'kg' ? 2.5 : 5;
-    return { lastSummary, recommendedWeight: Math.max(step, weight - step), unit, message: `Dos series quedaron bajo ${repMin}. Prueba ${Math.max(step, weight-step)} ${unit ?? 'lb'} con buena técnica.` };
-  }
-  return { lastSummary, recommendedWeight: weight, unit, message: `Mantén ${weight ? `${weight} ${unit ?? 'lb'}` : 'la misma carga'} e intenta acercarte a ${repMax} reps por serie.` };
+export interface ProgressionAdvice { lastSummary:string; recommendedWeight?:number; unit?:'lb'|'kg'; displayLabel?:string; message:string; }
+export function getProgressionAdvice(lastSets:SetResult[], exercise?:Exercise, repMin=8, repMax=12):ProgressionAdvice|null {
+  if(!lastSets.length)return null;
+  const reps=lastSets.map(s=>s.reps).filter((x):x is number=>typeof x==='number');
+  const weighted=lastSets.filter(s=>typeof s.weightValue==='number');
+  const raw=weighted[0]?.weightValue; const unit=weighted[0]?.weightUnit;
+  const current=exercise&&raw!==undefined?closestAvailableLoad(exercise,raw):undefined;
+  const weight=current?.value ?? raw;
+  const lastSummary=`${current?.label ?? (weight?`${weight} ${unit??'lb'}`:'')}${reps.length?` · ${reps.join(' / ')} reps`:''}`;
+  if(!reps.length)return{lastSummary,message:'Repite el bloque con técnica sólida.'};
+  if(exercise&&weight!==undefined&&reps.every(r=>r>=repMax)){const next=stepAvailableLoad(exercise,weight,1);return{lastSummary,recommendedWeight:next?.value??weight,unit:next?.unit??unit,displayLabel:next?.label,message:next&&next.value!==weight?`Completaste el máximo. Prueba ${next.label}.`:'Mantén la carga máxima disponible.'};}
+  if(exercise&&weight!==undefined&&reps.filter(r=>r<repMin).length>=2){const prev=stepAvailableLoad(exercise,weight,-1);return{lastSummary,recommendedWeight:prev?.value??weight,unit:prev?.unit??unit,displayLabel:prev?.label,message:`Dos series quedaron bajo ${repMin}. Prueba ${prev?.label??'la carga anterior'}.`};}
+  return{lastSummary,recommendedWeight:weight,unit,displayLabel:current?.label,message:`Mantén ${current?.label??'la misma carga'} e intenta acercarte a ${repMax} reps por serie.`};
 }
