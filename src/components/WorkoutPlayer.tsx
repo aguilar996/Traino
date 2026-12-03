@@ -4,7 +4,7 @@ import type { Exercise } from '../types/workout';
 import { ExerciseVisual } from './ExerciseVisual';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
 import type { CatalogExercise } from '../types/catalog';
-import { completeWorkout, getWorkout, recordSet, startWorkout } from '../storage/history';
+import { completeWorkout, recordSet, startWorkout } from '../storage/history';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -97,21 +97,13 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     setPhase('ready'); setPaused(true); setSeconds(replacement.workSeconds ?? 0);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10); setReplaceOpen(false); setReplaceReason(null);
   };
-  const saveAndExit = () => {
-    if (workoutId.current) {
-      const saved = getWorkout(workoutId.current);
-      const completedExerciseIds = new Set(
-        saved?.sets.map(set => set.exerciseId) ?? []
-      );
-      const requiredExercises = Math.ceil(sessionExercises.length * 0.5);
+ const saveAndExit = () => {
+  if (workoutId.current) {
+    completeWorkout(workoutId.current);
+  }
 
-      if (completedExerciseIds.size >= requiredExercises) {
-        completeWorkout(workoutId.current);
-      }
-    }
-
-    onExit();
-  };
+  onExit();
+};
   if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={saveAndExit}>Guardar y terminar</button></div></main>;
 
   return <main className="player">
