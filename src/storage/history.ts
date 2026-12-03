@@ -47,7 +47,7 @@ export function getWorkout(workoutId: string): WorkoutHistoryEntry | undefined {
   return readAll().find(item => item.id === workoutId);
 }
 
-export function getCompletedThisWeek(now = new Date()): number {
+export function getCompletedThisWeek(now = new Date()): number {   const startOfWeek = new Date(now);    const currentDay = startOfWeek.getDay();   const daysSinceMonday = currentDay === 0 ? 6 : currentDay - 1;    startOfWeek.setDate(startOfWeek.getDate() - daysSinceMonday);   startOfWeek.setHours(0, 0, 0, 0);    const endOfWeek = new Date(startOfWeek);   endOfWeek.setDate(endOfWeek.getDate() + 7);    return readAll().filter(workout => {     if (!workout.completedAt) {       return false;     }      const completed = new Date(workout.completedAt);      return completed >= startOfWeek && completed < endOfWeek;   }).length; }
   const day = now.getDay();
   const diffToMonday = day === 0 ? -6 : 1 - day;
   const start = new Date(now);
