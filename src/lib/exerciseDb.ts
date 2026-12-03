@@ -18,22 +18,34 @@ function normalize(value: string) {
 
 export async function getExerciseVisual(query: string): Promise<ExerciseDbItem | null> {
   if (!query) return null;
+
   if (!memory) {
     const cached = localStorage.getItem(CACHE_KEY);
     if (cached) {
-      try { memory = JSON.parse(cached) as ExerciseDbItem[]; } catch { localStorage.removeItem(CACHE_KEY); }
+      try {
+        memory = JSON.parse(cached) as ExerciseDbItem[];
+      } catch {
+        localStorage.removeItem(CACHE_KEY);
+      }
     }
   }
+
   if (!memory) {
     const response = await fetch(API);
     if (!response.ok) throw new Error(`ExerciseDB respondió ${response.status}`);
     const payload = await response.json();
-    memory = Array.isArray(payload) ? payload : payload.data ?? payload.exercises ?? [];
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(memory)); } catch { /* cache optional */ }
+    const loaded: ExerciseDbItem[] = Array.isArray(payload)
+      ? payload
+      : payload.data ?? payload.exercises ?? [];
+    memory = loaded;
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(loaded)); } catch { /* cache optional */ }
   }
+
+  const catalog: ExerciseDbItem[] = memory ?? [];
   const wanted = normalize(query);
-  return memory.find(item => normalize(item.name) === wanted)
-    ?? memory.find(item => normalize(item.name).includes(wanted))
-    ?? memory.find(item => wanted.includes(normalize(item.name)))
+
+  return catalog.find(item => normalize(item.name) === wanted)
+    ?? catalog.find(item => normalize(item.name).includes(wanted))
+    ?? catalog.find(item => wanted.includes(normalize(item.name)))
     ?? null;
 }
