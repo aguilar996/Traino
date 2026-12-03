@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
+import { ArrowLeft, FastForward, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
 import type { Exercise } from '../types/workout';
 import { ExerciseVisual } from './ExerciseVisual';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
@@ -80,6 +80,12 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
 
   const confirmAndRest = () => { recordCurrentSet(); beginRest(); };
 
+  const finishTimerEarly = () => {
+    setSeconds(0);
+    setPaused(true);
+    setPhase('confirm');
+  };
+
   const prepareNext = () => {
     if (setNo < ex.sets) { setSetNo(s => s + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); }
     else if (index < sessionExercises.length - 1) setIndex(i => i + 1);
@@ -87,7 +93,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   };
 
   const goForward = () => {
-    if (phase === 'work' && ex.mode !== 'reps') { recordCurrentSet(); beginRest(); return; }
+    if (phase === 'work' && ex.mode !== 'reps') { prepareNext(); return; }
     if (phase === 'confirm') { confirmAndRest(); return; }
     if (phase === 'rest') { prepareNext(); return; }
     if (setNo < ex.sets) { setSetNo(n => n + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
@@ -126,7 +132,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       {ex.cardio && phase !== 'rest' && <div className="machine-settings"><strong>{ex.cardio.machine}</strong><span>Modo<b>{ex.cardio.program}</b></span>{ex.cardio.speedKph && <span>Velocidad<b>{ex.cardio.speedKph} km/h</b></span>}{ex.cardio.inclinePercent !== undefined && <span>Inclinación<b>{ex.cardio.inclinePercent}%</b></span>}{ex.cardio.resistance && <span>Resistencia<b>{ex.cardio.resistance}</b></span>}</div>}
       {phase === 'ready' && <button className="primary" onClick={start}><Play fill="currentColor"/> Comenzar</button>}
       {phase === 'confirm' && <div className="confirm"><h2>{ex.mode === 'reps' ? 'Confirma tus repeticiones' : 'Bloque completado'}</h2>{ex.mode === 'reps' && <div className="stepper"><button onClick={() => setReps(r => Math.max(0,r-1))}>−</button><strong>{reps}</strong><button onClick={() => setReps(r => r+1)}>+</button></div>}<button className="primary" onClick={confirmAndRest}>Confirmar y descansar</button></div>}
-      {phase === 'work' && <div className="controls">{ex.mode !== 'reps' ? <button className="round" onClick={() => setPaused(p => !p)}>{paused ? <Play/> : <Pause/>}</button> : <button className="primary" onClick={() => setPhase('confirm')}>Terminé la serie</button>}<button className="round small" onClick={() => setSeconds(ex.workSeconds ?? 0)}><RotateCcw/></button></div>}
+      {phase === 'work' && <div className="controls">{ex.mode !== 'reps' ? <><button className="round" onClick={() => setPaused(p => !p)} aria-label={paused ? 'Reanudar timer' : 'Pausar timer'}>{paused ? <Play/> : <Pause/>}</button><button className="round fast-forward" onClick={finishTimerEarly} aria-label="Terminar timer ahora" title="Terminar timer"><FastForward/></button></> : <button className="primary" onClick={() => setPhase('confirm')}>Terminé la serie</button>}<button className="round small" onClick={() => setSeconds(ex.workSeconds ?? 0)} aria-label="Reiniciar timer"><RotateCcw/></button></div>}
       {phase === 'rest' && <div className="controls"><button className="round" onClick={() => setPaused(p=>!p)}>{paused?<Play/>:<Pause/>}</button><button className="round small" onClick={() => setSeconds(ex.restSeconds)}><RotateCcw/></button></div>}
       {phase !== 'rest' && <ul className="cues">{ex.coaching.map(c => <li key={c}>{c}</li>)}</ul>}
       {phase !== 'rest' && <button className="replace" onClick={() => { setReplaceOpen(true); setReplaceReason(null); }}>Reemplazar ejercicio</button>}
