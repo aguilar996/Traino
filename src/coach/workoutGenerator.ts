@@ -1,0 +1,29 @@
+import { exerciseCatalog } from '../data/exercises';
+import type { CatalogExercise, MovementPattern } from '../types/catalog';
+import type { Exercise } from '../types/workout';
+import type { PlanId, WorkoutDuration } from '../data/workoutPlans';
+import { equipmentTransitionCost } from './equipmentOptimizer';
+
+const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
+ A:['squat','horizontal-push','horizontal-pull','hinge','core-anti-extension'],
+ B:['lunge','vertical-pull','vertical-push','horizontal-pull','core-anti-extension'],
+ C:['step','horizontal-push','horizontal-pull','hinge','core-flexion']
+};
+const emphasis:Record<Exclude<PlanId,'OPTIONAL'>,string[]>={A:['dumbbells','bench'],B:['hoist','dumbbells'],C:['hoist','plyobox']};
+
+function score(x:CatalogExercise,selected:CatalogExercise[],plan:Exclude<PlanId,'OPTIONAL'>){
+ let n=x.hypertrophyScore*5+x.fatLossScore*3-x.fatigueScore*2;
+ n+=x.equipment.some(eq=>emphasis[plan].includes(eq))?10:0;
+ n-=equipmentTransitionCost(x,selected)*5;
+ n-=selected.some(s=>s.primaryMuscles.some(m=>x.primaryMuscles.includes(m)))?8:0;
+ return n;
+}
+function pick(pattern:MovementPattern,selected:CatalogExercise[],plan:Exclude<PlanId,'OPTIONAL'>){
+ return exerciseCatalog.filter(x=>x.movement===pattern&&!selected.some(s=>s.id===x.id)).sort((a,b)=>score(b,selected,plan)-score(a,selected,plan))[0];
+}
+function toExercise(x:CatalogExercise,sets:number):Exercise{return{id:x.id,nameEs:x.nameEs,nameEn:x.nameEn,mode:x.mode,equipment:x.equipment,sets,reps:x.repRange?`${x.repRange[0]}–${x.repRange[1]}`:undefined,workSeconds:x.workSeconds,restSeconds:x.restSeconds,weightSuggestion:x.weightSuggestion,coaching:x.coaching,exerciseDbQuery:x.visualFile,alternatives:[]}}
+export function generateStrengthBlock(plan:Exclude<PlanId,'OPTIONAL'>,duration:WorkoutDuration):Exercise[]{
+ const selected:CatalogExercise[]=[];
+ for(const pattern of requirements[plan]){const x=pick(pattern,selected,plan);if(x)selected.push(x)}
+ return selected.map(x=>toExercise(x,duration===45?3:2));
+}
