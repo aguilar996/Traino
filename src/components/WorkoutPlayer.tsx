@@ -4,20 +4,13 @@ import type { Exercise } from '../types/workout';
 import { ExerciseVisual } from './ExerciseVisual';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
 import type { CatalogExercise } from '../types/catalog';
+import { completeWorkout, getWorkout, recordSet, startWorkout } from '../storage/history';
 
 interface Props { exercises: Exercise[]; onExit: () => void; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
-const fmt = (seconds: number) =>
-  `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+const equipmentNames: Record<string,string> = { dumbbells:'Mancuernas', bench:'Banco ajustable', bodyweight:'Peso corporal', treadmill:'Precor Treadmill', elliptical:'Precor EFX Elliptical', hoist:'HOIST V4' };
 
-const equipmentNames: Record<string, string> = {
-  dumbbells: 'Mancuernas',
-  bench: 'Banco ajustable',
-  bodyweight: 'Peso corporal',
-  treadmill: 'Precor Treadmill',
-  elliptical: 'Precor EFX Elliptical',
-  hoist: 'HOIST V4'
-};
 export function WorkoutPlayer({ exercises, onExit }: Props) {
   const [sessionExercises, setSessionExercises] = useState(exercises);
   const [index, setIndex] = useState(0);
@@ -30,6 +23,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   const ex = sessionExercises[index];
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
+  const workoutId = useRef<string | null>(null);
 
   const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
   const replacementOptions = useMemo(() => {
@@ -58,7 +52,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     setSetNo(1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); setReps(parseInt(ex.reps ?? '10', 10) || 10);
   }, [index]);
 
-  const start = () => { setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
+  const start = () => { if (!workoutId.current) workoutId.current = startWorkout('Full Body Foundation'); setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
   const goBack = () => {
     if (index === 0 && setNo === 1 && phase === 'ready') { onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
@@ -70,6 +64,18 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     if (index < sessionExercises.length - 1) { setIndex(i => i + 1); return; }
     setPhase('done');
   };
+  const recordCurrentSet = () => {
+    if (!workoutId.current) workoutId.current = startWorkout('Full Body Foundation');
+    recordSet(workoutId.current, {
+      exerciseId: ex.id,
+      exerciseName: ex.nameEs,
+      setNumber: setNo,
+      reps: ex.mode === 'reps' ? reps : undefined,
+      weightText: ex.weightSuggestion,
+      completedAt: new Date().toISOString()
+    });
+  };
+  const confirmAndRest = () => { recordCurrentSet(); beginRest(); };
   const beginRest = () => {
     if (ex.restSeconds <= 0) return prepareNext();
     setPhase('rest'); setSeconds(ex.restSeconds); setPaused(false);
@@ -80,19 +86,10 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     else setPhase('done');
   };
   const catalogToWorkoutExercise = (item: CatalogExercise): Exercise => ({
-    id: item.id,
-    nameEs: item.nameEs,
-    nameEn: item.nameEn,
-    mode: item.mode,
-    equipment: item.equipment,
-    sets: item.defaultSets,
-    reps: item.repRange ? `${item.repRange[0]}–${item.repRange[1]}` : undefined,
-    workSeconds: item.workSeconds,
-    restSeconds: item.restSeconds,
-    weightSuggestion: item.weightSuggestion,
-    coaching: item.coaching,
-    exerciseDbQuery: item.visualFile,
-    alternatives: []
+    id:item.id,nameEs:item.nameEs,nameEn:item.nameEn,mode:item.mode,equipment:item.equipment,
+    sets:item.defaultSets,reps:item.repRange ? `${item.repRange[0]}–${item.repRange[1]}` : undefined,
+    workSeconds:item.workSeconds,restSeconds:item.restSeconds,weightSuggestion:item.weightSuggestion,
+    coaching:item.coaching,exerciseDbQuery:item.visualFile,alternatives:[]
   });
   const chooseReplacement = (catalogExercise: CatalogExercise) => {
     const replacement = catalogToWorkoutExercise(catalogExercise);
@@ -100,7 +97,16 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     setPhase('ready'); setPaused(true); setSeconds(replacement.workSeconds ?? 0);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10); setReplaceOpen(false); setReplaceReason(null);
   };
-  if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={onExit}>Guardar y terminar</button></div></main>;
+  const saveAndExit = () => {
+    if (workoutId.current) {
+      const saved = getWorkout(workoutId.current);
+      const expectedSets = sessionExercises.reduce((sum, item) => sum + item.sets, 0);
+      const completionRatio = saved ? saved.sets.length / expectedSets : 0;
+      if (completionRatio >= 0.7) completeWorkout(workoutId.current);
+    }
+    onExit();
+  };
+  if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={saveAndExit}>Guardar y terminar</button></div></main>;
 
   return <main className="player">
     <header className="player-head"><button className="ghost" onClick={goBack}><ArrowLeft size={18}/> Volver</button><div className="workout-progress" aria-label={`Ejercicio ${index + 1} de ${sessionExercises.length}`}>{sessionExercises.map((item, i) => (<div className="progress-node-wrap" key={`${item.id}-${i}`}><span className={`progress-node ${i < index ? 'complete' : i === index ? 'current' : ''}`} />{i < sessionExercises.length - 1 && <span className={`progress-line ${i < index ? 'complete' : ''}`} />}</div>))}</div><button className="ghost" onClick={goForward} disabled={index === sessionExercises.length - 1 && setNo === ex.sets}><span>Siguiente</span><SkipForward size={18}/></button></header>
@@ -114,7 +120,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
       <div className="set-progress" aria-label={`Serie ${setNo} de ${ex.sets}`}>{Array.from({ length: ex.sets }).map((_, i) => (<span key={i} className={`set-dot ${i < setNo ? 'filled' : ''}`} />))}</div>
       {ex.cardio && phase !== 'rest' && <div className="machine-settings"><strong>{ex.cardio.machine}</strong><span>Modo<b>{ex.cardio.program}</b></span>{ex.cardio.speedKph && <span>Velocidad<b>{ex.cardio.speedKph} km/h</b></span>}{ex.cardio.inclinePercent !== undefined && <span>Inclinación<b>{ex.cardio.inclinePercent}%</b></span>}{ex.cardio.resistance && <span>Resistencia<b>{ex.cardio.resistance}</b></span>}</div>}
       {phase === 'ready' && <button className="primary" onClick={start}><Play fill="currentColor"/> Comenzar</button>}
-      {phase === 'confirm' && <div className="confirm"><h2>{ex.mode === 'reps' ? 'Confirma tus repeticiones' : 'Bloque completado'}</h2>{ex.mode === 'reps' && <div className="stepper"><button onClick={() => setReps(r => Math.max(0,r-1))}>−</button><strong>{reps}</strong><button onClick={() => setReps(r => r+1)}>+</button></div>}<button className="primary" onClick={beginRest}>Confirmar y descansar</button></div>}
+      {phase === 'confirm' && <div className="confirm"><h2>{ex.mode === 'reps' ? 'Confirma tus repeticiones' : 'Bloque completado'}</h2>{ex.mode === 'reps' && <div className="stepper"><button onClick={() => setReps(r => Math.max(0,r-1))}>−</button><strong>{reps}</strong><button onClick={() => setReps(r => r+1)}>+</button></div>}<button className="primary" onClick={confirmAndRest}>Confirmar y descansar</button></div>}
       {phase === 'work' && <div className="controls">{ex.mode !== 'reps' ? <button className="round" onClick={() => setPaused(p => !p)}>{paused ? <Play/> : <Pause/>}</button> : <button className="primary" onClick={() => setPhase('confirm')}>Terminé la serie</button>}<button className="round small" onClick={() => setSeconds(ex.workSeconds ?? 0)}><RotateCcw/></button></div>}
       {phase === 'rest' && <div className="controls"><button className="round" onClick={() => setPaused(p=>!p)}>{paused?<Play/>:<Pause/>}</button><button className="round small" onClick={() => setSeconds(ex.restSeconds)}><RotateCcw/></button></div>}
       {phase !== 'rest' && <ul className="cues">{ex.coaching.map(c => <li key={c}>{c}</li>)}</ul>}
