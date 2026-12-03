@@ -100,15 +100,16 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
   const saveAndExit = () => {
     if (workoutId.current) {
       const saved = getWorkout(workoutId.current);
-  const completedExerciseIds = new Set(
-  saved?.sets.map(set => set.exerciseId) ?? []
-);
+      const completedExerciseIds = new Set(
+        saved?.sets.map(set => set.exerciseId) ?? []
+      );
+      const requiredExercises = Math.ceil(sessionExercises.length * 0.5);
 
-const requiredExercises = Math.ceil(sessionExercises.length * 0.5);
+      if (completedExerciseIds.size >= requiredExercises) {
+        completeWorkout(workoutId.current);
+      }
+    }
 
-if (completedExerciseIds.size >= requiredExercises) {
-  completeWorkout(workoutId.current);
-}
     onExit();
   };
   if (!ex || phase === 'done') return <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1><p>Excelente. La próxima sesión usará estos resultados para ajustar la carga.</p><button className="primary" onClick={saveAndExit}>Guardar y terminar</button></div></main>;
