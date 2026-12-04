@@ -4,15 +4,28 @@ import type {
 } from '../types/history';
 
 const KEY = 'traino-history-v1';
+const PENDING_KEY = 'traino-cloud-pending-v1';
 
 const API_URL =
   'https://traino-api.aguilar996.workers.dev';
 
+export type CloudSyncStatus =
+  | 'synced'
+  | 'pending'
+  | 'syncing';
+
+let syncing = false;
+let retryTimer: number | undefined;
+
+const RETRY_DELAY = 15000;
+
 function readAll(): WorkoutHistoryEntry[] {
   try {
-    return JSON.parse(
+    const value = JSON.parse(
       localStorage.getItem(KEY) ?? '[]'
-    ) as WorkoutHistoryEntry[];
+    );
+
+    return Array.isArray(value) ? value : [];
   } catch {
     return [];
   }
@@ -25,16 +38,70 @@ function writeAll(entries: WorkoutHistoryEntry[]) {
   );
 }
 
-async function syncWorkout(
-  workout: WorkoutHistoryEntry
-): Promise<void> {
-  console.log(
-    '[Traino Cloud] Sync starting',
-    workout.id,
-    workout.workoutName,
-    workout.sets.length
+function getPendingIds(): string[] {
+  try {
+    const value = JSON.parse(
+      localStorage.getItem(PENDING_KEY) ?? '[]'
+    );
+
+    return Array.isArray(value)
+      ? value.filter(
+          (id): id is string =>
+            typeof id === 'string'
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingIds(ids: string[]) {
+  localStorage.setItem(
+    PENDING_KEY,
+    JSON.stringify([...new Set(ids)])
   );
 
+  window.dispatchEvent(
+    new Event('traino-cloud-status')
+  );
+}
+
+export function getCloudSyncStatus(): CloudSyncStatus {
+  if (syncing) return 'syncing';
+
+  return getPendingIds().length > 0
+    ? 'pending'
+    : 'synced';
+}
+
+export function getPendingSyncCount(): number {
+  return getPendingIds().length;
+}
+
+function scheduleRetry() {
+  if (retryTimer !== undefined) return;
+
+  retryTimer = window.setTimeout(() => {
+    retryTimer = undefined;
+    void flushCloudQueue();
+  }, RETRY_DELAY);
+}
+
+function markPending(workoutId: string) {
+  const ids = getPendingIds();
+
+  if (!ids.includes(workoutId)) {
+    ids.push(workoutId);
+  }
+
+  savePendingIds(ids);
+
+  void flushCloudQueue();
+}
+
+async function sendWorkout(
+  workout: WorkoutHistoryEntry
+): Promise<boolean> {
   try {
     const response = await fetch(
       `${API_URL}/api/history/sync`,
@@ -50,40 +117,103 @@ async function syncWorkout(
 
     if (!response.ok) {
       console.warn(
-        'Traino cloud sync failed:',
+        '[Traino Cloud] Sync failed:',
         response.status
       );
 
-      return;
+      return false;
     }
 
-    const result = await response.json();  console.log(   '[Traino Cloud] Sync response',   response.status,   result );
+    const result = await response.json();
 
-    if (!result?.ok) {
-      console.warn(
-        'Traino cloud sync rejected:',
-        result
-      );
-    }
+    return result?.ok === true;
   } catch (error) {
     console.warn(
-      'Traino cloud sync unavailable. Local data was preserved.',
+      '[Traino Cloud] Offline or unavailable:',
       error
     );
+
+    return false;
   }
 }
 
-function syncWorkoutById(
-  workoutId: string,
-  entries: WorkoutHistoryEntry[]
-) {
-  const workout = entries.find(
-    item => item.id === workoutId
+export async function flushCloudQueue(): Promise<void> {
+  if (syncing) return;
+
+  if (!navigator.onLine) {
+    scheduleRetry();
+    return;
+  }
+
+  const pending = getPendingIds();
+
+  if (pending.length === 0) return;
+
+  syncing = true;
+
+  window.dispatchEvent(
+    new Event('traino-cloud-status')
   );
 
-  if (workout) {
-    void syncWorkout(workout);
+  try {
+    for (const workoutId of pending) {
+      const workout = readAll().find(
+        item => item.id === workoutId
+      );
+
+      if (!workout) {
+        savePendingIds(
+          getPendingIds().filter(
+            id => id !== workoutId
+          )
+        );
+
+        continue;
+      }
+
+      const snapshot = JSON.stringify(workout);
+
+      const success = await sendWorkout(workout);
+
+      if (!success) {
+        scheduleRetry();
+        break;
+      }
+
+      const current = readAll().find(
+        item => item.id === workoutId
+      );
+
+      if (
+        current &&
+        JSON.stringify(current) !== snapshot
+      ) {
+        // La sesión cambió durante el envío.
+        // Conservamos el ID pendiente.
+        continue;
+      }
+
+      savePendingIds(
+        getPendingIds().filter(
+          id => id !== workoutId
+        )
+      );
+    }
+  } finally {
+    syncing = false;
+
+    window.dispatchEvent(
+      new Event('traino-cloud-status')
+    );
+
+    if (getPendingIds().length > 0) {
+      scheduleRetry();
+    }
   }
+}
+
+function queueWorkout(workoutId: string) {
+  markPending(workoutId);
 }
 
 export function startWorkout(
@@ -103,10 +233,9 @@ export function startWorkout(
     sets: []
   });
 
-  const limitedEntries = entries.slice(0, 100);
+  writeAll(entries.slice(0, 100));
 
-  writeAll(limitedEntries);
-  syncWorkoutById(id, limitedEntries);
+  queueWorkout(id);
 
   return id;
 }
@@ -136,7 +265,8 @@ export function recordSet(
   }
 
   writeAll(entries);
-  syncWorkoutById(workoutId, entries);
+
+  queueWorkout(workoutId);
 }
 
 export function completeWorkout(
@@ -154,17 +284,15 @@ export function completeWorkout(
     new Date().toISOString();
 
   writeAll(entries);
-  syncWorkoutById(workoutId, entries);
+
+  queueWorkout(workoutId);
 }
 
-export function getHistory():
-  WorkoutHistoryEntry[] {
+export function getHistory(): WorkoutHistoryEntry[] {
   return readAll();
 }
 
-export function getWorkout(
-  workoutId: string
-) {
+export function getWorkout(workoutId: string) {
   return readAll().find(
     item => item.id === workoutId
   );
@@ -202,7 +330,9 @@ export function getCompletedThisWeek(
   now = new Date()
 ): number {
   const start = new Date(now);
+
   const day = start.getDay();
+
   const sinceMonday =
     day === 0 ? 6 : day - 1;
 
@@ -214,9 +344,7 @@ export function getCompletedThisWeek(
 
   const end = new Date(start);
 
-  end.setDate(
-    end.getDate() + 7
-  );
+  end.setDate(end.getDate() + 7);
 
   return readAll().filter(
     workout =>
@@ -224,4 +352,27 @@ export function getCompletedThisWeek(
       new Date(workout.completedAt) >= start &&
       new Date(workout.completedAt) < end
   ).length;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    void flushCloudQueue();
+  });
+
+  window.addEventListener('focus', () => {
+    void flushCloudQueue();
+  });
+
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!document.hidden) {
+        void flushCloudQueue();
+      }
+    }
+  );
+
+  window.setTimeout(() => {
+    void flushCloudQueue();
+  }, 1000);
 }
