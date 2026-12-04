@@ -101,27 +101,6 @@ export const hoistSetups: HoistSetup[] = [
     ]
   },
 
-  {
-    exerciseId: 'hoist-leg-extension',
-    station: 'leg-module',
-    attachment: 'Rodillos del módulo de piernas',
-    preparation: [
-      'Configura el módulo para extensión de piernas.',
-      'Ajusta el asiento y los rodillos para alinear cómodamente las rodillas con el movimiento.',
-      'Bloquea completamente el pasador amarillo antes de aplicar carga.'
-    ]
-  },
-
-  {
-    exerciseId: 'hoist-leg-curl',
-    station: 'leg-module',
-    attachment: 'Rodillos del módulo de piernas',
-    preparation: [
-      'Configura el módulo para curl femoral.',
-      'Ajusta el asiento y los rodillos para mantener la cadera estable.',
-      'Bloquea completamente el pasador amarillo antes de aplicar carga.'
-    ]
-  },
 
   {
     exerciseId: 'hoist-seated-leg-extension',
