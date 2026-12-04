@@ -5,7 +5,7 @@ export function getExerciseOverrides(): Record<string, Availability> {
   catch { return {}; }
 }
 export function getExerciseAvailability(id: string): Availability {
-  return getExerciseOverrides()[id] ?? 'pending';
+  return getExerciseOverrides()[id] ?? 'confirmed';
 }
 export function setExerciseAvailability(id: string, status: Availability): void {
   const overrides = getExerciseOverrides(); overrides[id] = status;
