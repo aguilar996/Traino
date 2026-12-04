@@ -28,6 +28,13 @@ function writeAll(entries: WorkoutHistoryEntry[]) {
 async function syncWorkout(
   workout: WorkoutHistoryEntry
 ): Promise<void> {
+  console.log(
+    '[Traino Cloud] Sync starting',
+    workout.id,
+    workout.workoutName,
+    workout.sets.length
+  );
+
   try {
     const response = await fetch(
       `${API_URL}/api/history/sync`,
@@ -50,7 +57,7 @@ async function syncWorkout(
       return;
     }
 
-    const result = await response.json();
+    const result = await response.json();  console.log(   '[Traino Cloud] Sync response',   response.status,   result );
 
     if (!result?.ok) {
       console.warn(
