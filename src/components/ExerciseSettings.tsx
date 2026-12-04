@@ -4,7 +4,6 @@ import { getExerciseAvailability, setExerciseAvailability, type Availability } f
 
 const statuses: { value: Availability; label: string }[] = [
   { value: 'confirmed', label: 'Confirmado' },
-  { value: 'pending', label: 'Por verificar' },
   { value: 'disabled', label: 'Desactivado' }
 ];
 export function ExerciseSettings() {
