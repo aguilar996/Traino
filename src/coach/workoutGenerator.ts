@@ -3,7 +3,7 @@ import type { CatalogExercise, MovementPattern } from '../types/catalog';
 import type { Exercise } from '../types/workout';
 import type { PlanId, WorkoutDuration } from '../data/workoutPlans';
 import { equipmentTransitionCost } from './equipmentOptimizer';
-import { isExerciseAllowed } from '../storage/exerciseAvailability'; import { getRecoveryEntries } from '../storage/recovery'; import { getRecoveryAdvice } from './recoveryEngine'; import { getHistory } from '../storage/history'; import { getRecentMuscleWork, getEffectiveSets } from './muscleWork';
+import { isExerciseAllowed } from '../storage/exerciseAvailability'; import { getRecoveryEntries } from '../storage/recovery'; import { getAdaptivePlanDecision } from '../storage/adaptivePlan'; import { getRecoveryAdvice } from './recoveryEngine'; import { getHistory } from '../storage/history'; import { getRecentMuscleWork, getEffectiveSets } from './muscleWork';
 
 const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
  A:['squat','horizontal-push','horizontal-pull','hinge','core-anti-extension'],
