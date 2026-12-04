@@ -63,3 +63,25 @@ export function hasDirectWork(work?: MuscleWork): boolean {
 export function hasIndirectWork(work?: MuscleWork): boolean {
   return (work?.indirectSets ?? 0) > 0;
 }
+export function getWeeklyMuscleWork(
+  workouts: WorkoutHistoryEntry[],
+  now = new Date()
+): MuscleWorkSummary {
+  const start = new Date(now);
+  const day = start.getDay();
+  const sinceMonday = day === 0 ? 6 : day - 1;
+
+  start.setDate(start.getDate() - sinceMonday);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+
+  const weeklyWorkouts = workouts.filter(workout => {
+    const startedAt = new Date(workout.startedAt);
+
+    return startedAt >= start && startedAt < end;
+  });
+
+  return getMuscleWork(weeklyWorkouts);
+}
