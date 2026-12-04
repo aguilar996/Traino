@@ -1,4 +1,5 @@
 import type { CatalogExercise } from '../types/catalog';
+import { hoistLegExercises } from './hoistLegExercises';
 type E = CatalogExercise;
 const e=(x:E)=>x;
 export const exerciseCatalog:E[]=[
@@ -41,5 +42,5 @@ e({id:'side-plank',nameEs:'Plancha lateral',nameEn:'Side Plank',movement:'core-l
 e({id:'hanging-knee-raise',nameEs:'Elevación de rodillas colgado',nameEn:'Hanging Knee Raise',movement:'core-flexion',primaryMuscles:['core'],secondaryMuscles:['forearms'],equipment:['powertower','bodyweight'],difficulty:'intermediate',loadType:'bodyweight',mode:'reps',defaultSets:3,repRange:[8,12],restSeconds:40,coaching:['Evita balanceo','Rodillas al pecho','Baja lento'],compound:false,unilateral:false,fatLossScore:2,hypertrophyScore:3,fatigueScore:3}),
 e({id:'cable-crunch',nameEs:'Crunch en polea',nameEn:'Cable Crunch',movement:'core-flexion',primaryMuscles:['core'],secondaryMuscles:[],equipment:['hoist'],difficulty:'intermediate',loadType:'machine',mode:'reps',defaultSets:3,repRange:[10,15],restSeconds:40,weightSuggestion:'5–20 kg',coaching:['Flexiona columna con control','Cadera estable','No tires con brazos'],compound:false,unilateral:false,fatLossScore:2,hypertrophyScore:3,fatigueScore:2}),
 e({id:'cable-side-bend',nameEs:'Flexión lateral en polea',nameEn:'Cable Side Bend',movement:'core-lateral',primaryMuscles:['core'],secondaryMuscles:[],equipment:['hoist'],difficulty:'beginner',loadType:'machine',mode:'reps',defaultSets:3,repRange:[10,15],restSeconds:35,weightSuggestion:'5–15 kg',coaching:['Movimiento lateral corto','No gires torso','Regresa controlado'],compound:false,unilateral:true,fatLossScore:2,hypertrophyScore:3,fatigueScore:2}),
-e({id:'medicine-ball-russian-twist',nameEs:'Giro ruso con balón medicinal',nameEn:'Medicine Ball Russian Twist',movement:'core-rotation',primaryMuscles:['core'],secondaryMuscles:[],equipment:['medicineball'],difficulty:'intermediate',loadType:'external',mode:'reps',defaultSets:3,repRange:[10,16],restSeconds:30,weightSuggestion:'8–12 lb',coaching:['Torso alto','Gira costillas','No muevas solo brazos'],compound:false,unilateral:false,fatLossScore:3,hypertrophyScore:2,fatigueScore:2})
-];
+e({id:'medicine-ball-russian-twist',nameEs:'Giro ruso con balón medicinal',nameEn:'Medicine Ball Russian Twist',movement:'core-rotation',primaryMuscles:['core'],secondaryMuscles:[],equipment:['medicineball'],difficulty:'intermediate',loadType:'external',mode:'reps',defaultSets:3,repRange:[10,16],restSeconds:30,weightSuggestion:'8–12 lb',coaching:['Torso alto','Gira costillas','No muevas solo brazos'],compound:false,unilateral:false,fatLossScore:3,hypertrophyScore:2,fatigueScore:2}),
+...hoistLegExercises];
