@@ -3,7 +3,7 @@ import type {
   WorkoutHistoryEntry
 } from '../types/history';
 
-const KEY = 'traino-history-v1';
+import { saveCloudVersion } from './cloudVersions';  const KEY = 'traino-history-v1';
 const PENDING_KEY = 'traino-cloud-pending-v1';
 
 const API_URL =
@@ -149,9 +149,19 @@ async function sendWorkout(
       return false;
     }
 
-    const result = await response.json();
+const result = await response.json();
 
-    return result?.ok === true;
+if (
+  result?.ok === true &&
+  Number.isInteger(result?.synced?.version)
+) {
+  saveCloudVersion(
+    workout.id,
+    result.synced.version
+  );
+}
+
+return result?.ok === true;
   } catch (error) {
     console.warn(
       '[Traino Cloud] Offline or unavailable:',
