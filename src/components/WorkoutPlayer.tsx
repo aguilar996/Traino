@@ -7,13 +7,13 @@ import type { CatalogExercise } from '../types/catalog';
 import { completeWorkout, getLastSets, recordSet, startWorkout } from '../storage/history';
 import { getProgressionAdvice } from '../coach/progressionEngine'; import { formatLoad, stepAvailableLoad } from '../coach/loadEngine'; import { plyoBoxHeightsIn } from '../data/equipment';
 
-interface Props { exercises: Exercise[]; onExit: () => void; }
+interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
 
 const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 const equipmentNames: Record<string,string> = { dumbbells:'Mancuernas', bench:'Banco ajustable', bodyweight:'Peso corporal', treadmill:'Precor Treadmill', elliptical:'Precor EFX Elliptical', hoist:'HOIST V4' };
 
-export function WorkoutPlayer({ exercises, onExit }: Props) {
+export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foundation' }: Props) {
   const [sessionExercises, setSessionExercises] = useState(exercises);
   const [index, setIndex] = useState(0);
   const [setNo, setSetNo] = useState(1);
@@ -63,7 +63,7 @@ export function WorkoutPlayer({ exercises, onExit }: Props) {
     setWeightValue(suggested); setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
   }, [index]);
 
-  const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout('Full Body Foundation'); return workoutId.current; };
+  const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout(workoutName); return workoutId.current; };
   const start = () => { ensureWorkout(); setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
   const goBack = () => {
     if (index === 0 && setNo === 1 && phase === 'ready') { onExit(); return; }
