@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FastForward, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
 import type { Exercise } from '../types/workout';
-import { ExerciseVisual } from './ExerciseVisual'; import { getHoistSetup } from '../data/hoistSetup';
+import { ExerciseVisual } from './ExerciseVisual'; import { getHoistSetup } from '../data/hoistSetups';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
 import type { CatalogExercise } from '../types/catalog';
 import { completeWorkout, getLastSets, recordSet, startWorkout } from '../storage/history';
