@@ -5,7 +5,7 @@ import { ExerciseVisual } from './ExerciseVisual'; import { getHoistSetup } from
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
 import type { CatalogExercise } from '../types/catalog';
 import { completeWorkout, getLastSets, recordSet, startWorkout } from '../storage/history';
-import { getProgressionAdvice } from '../coach/progressionEngine'; import { formatLoad, stepAvailableLoad } from '../coach/loadEngine'; import { plyoBoxHeightsIn } from '../data/equipment';
+import { getProgressionAdvice } from '../coach/progressionEngine'; import { closestAvailableLoad, formatLoad, stepAvailableLoad } from '../coach/loadEngine'; import { getRecoveryAdvice } from '../coach/recoveryEngine'; import { getRecoveryEntries } from '../storage/recovery'; import { getAdaptivePlanDecision } from '../storage/adaptivePlan'; import { plyoBoxHeightsIn } from '../data/equipment';
 
 interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -58,9 +58,31 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   useEffect(() => {
     if (!ex) return;
     setSetNo(1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); setReps(parseInt(ex.reps ?? '10', 10) || 10);
-    const advice = getProgressionAdvice(getLastSets(ex.id), ex);
-    const suggested = advice?.recommendedWeight ?? Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
-    setWeightValue(suggested); setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
+ const advice = getProgressionAdvice(getLastSets(ex.id), ex);
+
+const suggested =
+  advice?.recommendedWeight ??
+  Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
+
+const adaptiveDecision = getAdaptivePlanDecision();
+const recoveryAdvice = getRecoveryAdvice(getRecoveryEntries());
+
+let adjustedWeight = suggested;
+
+if (
+  adaptiveDecision?.decision === 'accepted' &&
+  recoveryAdvice.loadFactor < 1 &&
+  usesLoad
+) {
+  const targetWeight = suggested * recoveryAdvice.loadFactor;
+  const available = closestAvailableLoad(ex, targetWeight);
+
+  adjustedWeight = available?.value ?? suggested;
+}
+
+setWeightValue(adjustedWeight);
+setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
+
   }, [index]);
 
   const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout(workoutName); return workoutId.current; };
