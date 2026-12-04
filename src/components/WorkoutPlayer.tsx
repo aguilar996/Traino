@@ -92,7 +92,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   };
   const catalogToWorkoutExercise = (item: CatalogExercise): Exercise => ({ id:item.id,loadType:item.loadType,nameEs:item.nameEs,nameEn:item.nameEn,mode:item.mode,equipment:item.equipment,sets:item.defaultSets,reps:item.repRange ? `${item.repRange[0]}–${item.repRange[1]}` : undefined,workSeconds:item.workSeconds,restSeconds:item.restSeconds,weightSuggestion:item.weightSuggestion,coaching:item.coaching,exerciseDbQuery:item.visualFile,alternatives:[] });
   const chooseReplacement = (catalogExercise: CatalogExercise) => {
-    const replacement = catalogToWorkoutExercise(catalogExercise);
+    const replacement = catalogToWorkoutExercise(catalogExercise);  if (ex.mode === 'cardio' && catalogExercise.movement === 'cardio') {   replacement.workSeconds = ex.workSeconds;   replacement.sets = ex.sets;   replacement.restSeconds = ex.restSeconds;    const machines = {     treadmill: 'Precor Treadmill',     elliptical: 'Precor EFX Elliptical',     bike: 'Stationary Bike',     rower: 'Rowing Machine'   } as const;    const equipment = catalogExercise.equipment.find(     item => item in machines   ) as keyof typeof machines | undefined;    if (equipment) {     replacement.cardio = {       machine: machines[equipment],       program: 'MANUAL'     };   } }
     setSessionExercises(current => current.map((item, i) => i === index ? replacement : item));
     setPhase('ready'); setPaused(true); setSeconds(replacement.workSeconds ?? 0); setReps(parseInt(replacement.reps ?? '10', 10) || 10); setReplaceOpen(false); setReplaceReason(null);
   };
