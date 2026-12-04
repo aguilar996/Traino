@@ -3,7 +3,7 @@ import type { CatalogExercise, MovementPattern } from '../types/catalog';
 import type { Exercise } from '../types/workout';
 import type { PlanId, WorkoutDuration } from '../data/workoutPlans';
 import { equipmentTransitionCost } from './equipmentOptimizer';
-import { isExerciseAllowed } from '../storage/exerciseAvailability'; import { getRecoveryEntries } from '../storage/recovery'; import { getRecoveryAdvice } from './recoveryEngine'; import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
+import { isExerciseAllowed } from '../storage/exerciseAvailability'; import { getRecoveryEntries } from '../storage/recovery'; import { getRecoveryAdvice } from './recoveryEngine'; import { getHistory } from '../storage/history'; import { getWeeklyMuscleWork, getEffectiveSets } from './muscleWork';
 
 const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
  A:['squat','horizontal-push','horizontal-pull','hinge','core-anti-extension'],
@@ -12,12 +12,48 @@ const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
 };
 const emphasis:Record<Exclude<PlanId,'OPTIONAL'>,string[]>={A:['dumbbells','bench'],B:['hoist','dumbbells'],C:['hoist','plyobox']};
 
-function score(x:CatalogExercise,selected:CatalogExercise[],plan:Exclude<PlanId,'OPTIONAL'>){
- let n=x.hypertrophyScore*5+x.fatLossScore*3-x.fatigueScore*2;
- n+=x.equipment.some(eq=>emphasis[plan].includes(eq))?10:0;
- n-=equipmentTransitionCost(x,selected)*5;
- n-=selected.some(s=>s.primaryMuscles.some(m=>x.primaryMuscles.includes(m)))?8:0;
- return n;
+function score(
+  x: CatalogExercise,
+  selected: CatalogExercise[],
+  plan: Exclude<PlanId, 'OPTIONAL'>
+) {
+  let n =
+    x.hypertrophyScore * 5 +
+    x.fatLossScore * 3 -
+    x.fatigueScore * 2;
+
+  n += x.equipment.some(eq => emphasis[plan].includes(eq)) ? 10 : 0;
+
+  n -= equipmentTransitionCost(x, selected) * 5;
+
+  n -= selected.some(s =>
+    s.primaryMuscles.some(m => x.primaryMuscles.includes(m))
+  )
+    ? 8
+    : 0;
+
+  const weeklyWork = getWeeklyMuscleWork(getHistory());
+
+  for (const muscle of x.primaryMuscles) {
+    const work = weeklyWork[muscle];
+
+    if (!work || work.directSets === 0) {
+      n += 12;
+      continue;
+    }
+
+    const effectiveSets = getEffectiveSets(work);
+
+    if (effectiveSets < 4) {
+      n += 8;
+    } else if (effectiveSets < 8) {
+      n += 3;
+    } else if (effectiveSets >= 12) {
+      n -= 8;
+    }
+  }
+
+  return n;
 }
 function pick(pattern:MovementPattern,selected:CatalogExercise[],plan:Exclude<PlanId,'OPTIONAL'>){
  return exerciseCatalog.filter(x=>x.movement===pattern&&isExerciseAllowed(x.id)&&!selected.some(s=>s.id===x.id)).sort((a,b)=>score(b,selected,plan)-score(a,selected,plan))[0];
