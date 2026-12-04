@@ -12,12 +12,36 @@ const API_URL =
 export type CloudSyncStatus =
   | 'synced'
   | 'pending'
-  | 'syncing';
+  | 'syncing'
+  | 'conflict';
 
 let syncing = false;
 let retryTimer: number | undefined;
 
 const RETRY_DELAY = 15000;
+const CONFLICT_KEY = 'traino-cloud-conflicts-v1';
+
+function getConflictIds(): string[] {
+  try {
+    const value = JSON.parse(
+      localStorage.getItem(CONFLICT_KEY) ?? '[]'
+    );
+
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function markConflict(workoutId: string) {
+  const ids = new Set(getConflictIds());
+  ids.add(workoutId);
+
+  localStorage.setItem(CONFLICT_KEY, JSON.stringify([...ids]));
+  window.dispatchEvent(new Event('traino-cloud-status'));
+}
 
 function readAll(): WorkoutHistoryEntry[] {
   try {
@@ -67,6 +91,7 @@ function savePendingIds(ids: string[]) {
 }
 
 export function getCloudSyncStatus(): CloudSyncStatus {
+  if (getConflictIds().length > 0) return 'conflict';
   if (syncing) return 'syncing';
 
   return getPendingIds().length > 0
