@@ -3,11 +3,24 @@ import type {
   WorkoutHistoryEntry
 } from '../types/history';
 
-import { saveCloudVersion } from './cloudVersions';  const KEY = 'traino-history-v1';
+import { saveCloudVersion } from './cloudVersions';
+
+const KEY = 'traino-history-v1';
 const PENDING_KEY = 'traino-cloud-pending-v1';
+const CONFLICT_KEY = 'traino-cloud-conflicts-v1';
 
 const API_URL =
   'https://traino-api.aguilar996.workers.dev';
+
+const SYNC_DEBOUNCE = 5000;
+
+const RETRY_DELAYS = [
+  15000,
+  30000,
+  60000,
+  120000,
+  300000
+];
 
 export type CloudSyncStatus =
   | 'synced'
@@ -15,32 +28,24 @@ export type CloudSyncStatus =
   | 'syncing'
   | 'conflict';
 
+type SyncResult =
+  | 'success'
+  | 'retry'
+  | 'auth'
+  | 'conflict';
+
 let syncing = false;
+
 let retryTimer: number | undefined;
+let syncTimer: number | undefined;
 
-const RETRY_DELAY = 15000; const SYNC_DEBOUNCE = 5000;  let syncTimer: number | undefined;
-const CONFLICT_KEY = 'traino-cloud-conflicts-v1';
+let retryAttempt = 0;
+let authRequired = false;
 
-function getConflictIds(): string[] {
-  try {
-    const value = JSON.parse(
-      localStorage.getItem(CONFLICT_KEY) ?? '[]'
-    );
-
-    return Array.isArray(value)
-      ? value.filter((id): id is string => typeof id === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function markConflict(workoutId: string) {
-  const ids = new Set(getConflictIds());
-  ids.add(workoutId);
-
-  localStorage.setItem(CONFLICT_KEY, JSON.stringify([...ids]));
-  window.dispatchEvent(new Event('traino-cloud-status'));
+function notifyCloudStatus() {
+  window.dispatchEvent(
+    new Event('traino-cloud-status')
+  );
 }
 
 function readAll(): WorkoutHistoryEntry[] {
@@ -62,10 +67,10 @@ function writeAll(entries: WorkoutHistoryEntry[]) {
   );
 }
 
-function getPendingIds(): string[] {
+function readIdList(key: string): string[] {
   try {
     const value = JSON.parse(
-      localStorage.getItem(PENDING_KEY) ?? '[]'
+      localStorage.getItem(key) ?? '[]'
     );
 
     return Array.isArray(value)
@@ -79,20 +84,48 @@ function getPendingIds(): string[] {
   }
 }
 
+function getPendingIds(): string[] {
+  return readIdList(PENDING_KEY);
+}
+
+function getConflictIds(): string[] {
+  return readIdList(CONFLICT_KEY);
+}
+
 function savePendingIds(ids: string[]) {
   localStorage.setItem(
     PENDING_KEY,
     JSON.stringify([...new Set(ids)])
   );
 
-  window.dispatchEvent(
-    new Event('traino-cloud-status')
+  notifyCloudStatus();
+}
+
+function saveConflictIds(ids: string[]) {
+  localStorage.setItem(
+    CONFLICT_KEY,
+    JSON.stringify([...new Set(ids)])
   );
+
+  notifyCloudStatus();
+}
+
+function markConflict(workoutId: string) {
+  const conflicts = new Set(getConflictIds());
+
+  conflicts.add(workoutId);
+
+  saveConflictIds([...conflicts]);
 }
 
 export function getCloudSyncStatus(): CloudSyncStatus {
-  if (getConflictIds().length > 0) return 'conflict';
-  if (syncing) return 'syncing';
+  if (getConflictIds().length > 0) {
+    return 'conflict';
+  }
+
+  if (syncing) {
+    return 'syncing';
+  }
 
   return getPendingIds().length > 0
     ? 'pending'
@@ -103,20 +136,50 @@ export function getPendingSyncCount(): number {
   return getPendingIds().length;
 }
 
+function clearRetryTimer() {
+  if (retryTimer !== undefined) {
+    window.clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
+}
+
+function resetRetry() {
+  retryAttempt = 0;
+  clearRetryTimer();
+}
+
 function scheduleRetry() {
-  if (retryTimer !== undefined) return;
+  if (!navigator.onLine || authRequired) {
+    return;
+  }
+
+  if (retryTimer !== undefined) {
+    return;
+  }
+
+  if (getPendingIds().length === 0) {
+    return;
+  }
+
+  const index = Math.min(
+    retryAttempt,
+    RETRY_DELAYS.length - 1
+  );
+
+  const delay = RETRY_DELAYS[index];
+
+  retryAttempt++;
 
   retryTimer = window.setTimeout(() => {
     retryTimer = undefined;
+
     void flushCloudQueue();
-  }, RETRY_DELAY);
+  }, delay);
 }
-
-
 
 async function sendWorkout(
   workout: WorkoutHistoryEntry
-): Promise<boolean> {
+): Promise<SyncResult> {
   try {
     const response = await fetch(
       `${API_URL}/api/history/sync`,
@@ -130,35 +193,72 @@ async function sendWorkout(
       }
     );
 
+    if (
+      response.status === 401 ||
+      response.status === 403
+    ) {
+      console.warn(
+        '[Traino Cloud] Authentication required:',
+        response.status
+      );
+
+      return 'auth';
+    }
+
+    if (response.status === 409) {
+      console.warn(
+        '[Traino Cloud] Version conflict:',
+        workout.id
+      );
+
+      return 'conflict';
+    }
+
+    if (response.status === 429) {
+      console.warn(
+        '[Traino Cloud] Rate limited'
+      );
+
+      return 'retry';
+    }
+
     if (!response.ok) {
       console.warn(
         '[Traino Cloud] Sync failed:',
         response.status
       );
 
-      return false;
+      return 'retry';
     }
 
-const result = await response.json();
+    const result = await response.json();
 
-if (
-  result?.ok === true &&
-  Number.isInteger(result?.synced?.version)
-) {
-  saveCloudVersion(
-    workout.id,
-    result.synced.version
-  );
-}
+    if (result?.ok !== true) {
+      console.warn(
+        '[Traino Cloud] Unexpected response:',
+        result
+      );
 
-return result?.ok === true;
+      return 'retry';
+    }
+
+    if (
+      Number.isInteger(result?.synced?.version)
+    ) {
+      saveCloudVersion(
+        workout.id,
+        result.synced.version
+      );
+    }
+
+    return 'success';
   } catch (error) {
     console.warn(
-      '[Traino Cloud] Offline or unavailable:',
+      '[Traino Cloud] Connection unavailable:',
       error
     );
 
-    return false;
+    return 'retry';
   }
 }
 
@@ -166,19 +266,25 @@ export async function flushCloudQueue(): Promise<void> {
   if (syncing) return;
 
   if (!navigator.onLine) {
-    scheduleRetry();
     return;
   }
 
-  const pending = getPendingIds();
+  if (authRequired) {
+    return;
+  }
 
-  if (pending.length === 0) return;
+  const pending = getPendingIds().filter(
+    id => !getConflictIds().includes(id)
+  );
+
+  if (pending.length === 0) {
+    return;
+  }
 
   syncing = true;
+  notifyCloudStatus();
 
-  window.dispatchEvent(
-    new Event('traino-cloud-status')
-  );
+  let shouldRetry = false;
 
   try {
     for (const workoutId of pending) {
@@ -198,10 +304,25 @@ export async function flushCloudQueue(): Promise<void> {
 
       const snapshot = JSON.stringify(workout);
 
-      const success = await sendWorkout(workout);
+      const result = await sendWorkout(workout);
 
-      if (!success) {
-        scheduleRetry();
+      if (result === 'auth') {
+        authRequired = true;
+
+        clearRetryTimer();
+
+        break;
+      }
+
+      if (result === 'conflict') {
+        markConflict(workoutId);
+
+        continue;
+      }
+
+      if (result === 'retry') {
+        shouldRetry = true;
+
         break;
       }
 
@@ -213,8 +334,10 @@ export async function flushCloudQueue(): Promise<void> {
         current &&
         JSON.stringify(current) !== snapshot
       ) {
-        // La sesión cambió durante el envío.
-        // Conservamos el ID pendiente.
+        // Hubo cambios mientras se enviaba.
+        // Conservamos la sesión pendiente.
+        shouldRetry = true;
+
         continue;
       }
 
@@ -223,28 +346,28 @@ export async function flushCloudQueue(): Promise<void> {
           id => id !== workoutId
         )
       );
+
+      resetRetry();
     }
   } finally {
     syncing = false;
 
-    window.dispatchEvent(
-      new Event('traino-cloud-status')
-    );
+    notifyCloudStatus();
 
-    if (getPendingIds().length > 0) {
+    if (shouldRetry) {
       scheduleRetry();
     }
   }
 }
 
 function queueWorkout(workoutId: string) {
-  const ids = getPendingIds();
+  const pending = getPendingIds();
 
-  if (!ids.includes(workoutId)) {
-    ids.push(workoutId);
+  if (!pending.includes(workoutId)) {
+    pending.push(workoutId);
   }
 
-  savePendingIds(ids);
+  savePendingIds(pending);
 
   if (syncTimer !== undefined) {
     window.clearTimeout(syncTimer);
@@ -252,6 +375,7 @@ function queueWorkout(workoutId: string) {
 
   syncTimer = window.setTimeout(() => {
     syncTimer = undefined;
+
     void flushCloudQueue();
   }, SYNC_DEBOUNCE);
 }
@@ -396,6 +520,8 @@ export function getCompletedThisWeek(
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
+    resetRetry();
+
     void flushCloudQueue();
   });
 
