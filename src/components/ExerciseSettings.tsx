@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react'; import { getCloudSyncStatus, getPendingSyncCount, flushCloudQueue } from '../storage/history';
 import { exerciseCatalog } from '../data/exercises'; import { getDirectAccessoryDiagnostic } from '../coach/workoutGenerator'; import { getHistory } from '../storage/history'; import { getWeeklyMuscleWork, getEffectiveSets } from '../coach/muscleWork'; import type { MuscleGroup } from '../types/catalog';
 import { getExerciseAvailability, setExerciseAvailability, type Availability } from '../storage/exerciseAvailability';
 
@@ -7,12 +7,12 @@ const statuses: { value: Availability; label: string }[] = [
   { value: 'disabled', label: 'Desactivado' }
 ];
 export function ExerciseSettings() {
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState('');  const [cloudStatus, setCloudStatus] = useState(() => getCloudSyncStatus()); const [pendingCount, setPendingCount] = useState(() => getPendingSyncCount());  useEffect(() => {   const updateCloudStatus = () => {     setCloudStatus(getCloudSyncStatus());     setPendingCount(getPendingSyncCount());   };    window.addEventListener('traino-cloud-status', updateCloudStatus);    updateCloudStatus();    return () => {     window.removeEventListener('traino-cloud-status', updateCloudStatus);   }; }, []);
   const [onlyHoist, setOnlyHoist] = useState(true);
   const [revision, setRevision] = useState(0); const accessoryDiagnostic = useMemo(() => getDirectAccessoryDiagnostic(), [revision]);  const weeklyMuscleWork = useMemo(   () => getWeeklyMuscleWork(getHistory()),   [] );  const muscleNames: Partial<Record<MuscleGroup, string>> = {   chest: 'Pecho',   back: 'Espalda',   shoulders: 'Hombros',   biceps: 'Bíceps',   triceps: 'Tríceps',   quadriceps: 'Cuádriceps',   hamstrings: 'Femoral',   glutes: 'Glúteos',   calves: 'Pantorrillas',   core: 'Core',   forearms: 'Antebrazos' };
   const items = useMemo(() => exerciseCatalog.filter(e => (!onlyHoist || e.equipment.includes('hoist')) && `${e.nameEs} ${e.nameEn}`.toLowerCase().includes(filter.toLowerCase())), [filter, onlyHoist]);
   void revision;
- return <section className="exercise-settings">
+ return <section className="exercise-settings">  <div className="progression-card">   <small>TRAINO CLOUD</small>    <h2>Sincronización</h2>    <p role="status" aria-live="polite">     {cloudStatus === 'synced'       ? '🟢 Sincronizado'       : cloudStatus === 'syncing'         ? '🔵 Sincronizando...'         : '🟠 Pendiente de sincronización'}   </p>    <p>     {pendingCount === 0       ? 'No hay entrenamientos pendientes.'       : `${pendingCount} entrenamiento(s) pendiente(s) de sincronizar.`}   </p>    <button     type="button"     className="replace"     onClick={() => void flushCloudQueue()}     disabled={cloudStatus === 'syncing' || pendingCount === 0}   >     Sincronizar ahora   </button>    <small>     Tus entrenamientos se guardan primero en este dispositivo.     La sincronización con Cloudflare D1 se realiza automáticamente.   </small> </div>
 
  <h2>Diagnóstico adaptativo</h2>{accessoryDiagnostic ? <div className="progression-card"><small>PRÓXIMO COMPLEMENTO DE 45 MIN</small><strong>{accessoryDiagnostic.exercise.nameEs}</strong><p>{accessoryDiagnostic.exercise.nameEn}</p><div className="last-sets">{accessoryDiagnostic.muscles.map(item => <div key={item.muscle}><span>{muscleNames[item.muscle] ?? item.muscle}</span><b>{item.directSets} directas · {item.indirectSets} indirectas</b></div>)}</div><p>Se propone para reforzar trabajo directo insuficiente en los últimos 7 días.</p></div> : <p>No hay un complemento directo necesario con los datos actuales.</p>}<h2>Trabajo muscular esta semana</h2>
 
