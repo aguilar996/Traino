@@ -116,7 +116,15 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
       <>
         <span className="full-span">
           Estación
-          <b>{hoistSetup.station}</b>
+          <b>
+            {{
+              'high-pulley': 'Polea alta',
+              'mid-pulley': 'Polea media',
+              'low-pulley': 'Polea baja',
+              'press-arms': 'Brazos de press',
+              'leg-module': 'Módulo de piernas'
+            }[hoistSetup.station]}
+          </b>
         </span>
 
         <span className="full-span">
@@ -124,15 +132,14 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
           <b>{hoistSetup.attachment}</b>
         </span>
 
-        <span className="full-span">
-          Posición y ajustes
-          <b>{hoistSetup.position}</b>
-        </span>
-
-        <span className="full-span">
-          Verificación
-          <b>{hoistSetup.verification}</b>
-        </span>
+        <div className="full-span">
+          <strong>Pasos de preparación</strong>
+          <ol>
+            {hoistSetup.preparation.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ol>
+        </div>
       </>
     ) : (
       <span className="full-span">
