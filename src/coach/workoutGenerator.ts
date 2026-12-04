@@ -3,6 +3,7 @@ import type { CatalogExercise, MovementPattern } from '../types/catalog';
 import type { Exercise } from '../types/workout';
 import type { PlanId, WorkoutDuration } from '../data/workoutPlans';
 import { equipmentTransitionCost } from './equipmentOptimizer';
+import { isExerciseAllowed } from '../storage/exerciseAvailability';
 
 const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
  A:['squat','horizontal-push','horizontal-pull','hinge','core-anti-extension'],
@@ -19,7 +20,7 @@ function score(x:CatalogExercise,selected:CatalogExercise[],plan:Exclude<PlanId,
  return n;
 }
 function pick(pattern:MovementPattern,selected:CatalogExercise[],plan:Exclude<PlanId,'OPTIONAL'>){
- return exerciseCatalog.filter(x=>x.movement===pattern&&!selected.some(s=>s.id===x.id)).sort((a,b)=>score(b,selected,plan)-score(a,selected,plan))[0];
+ return exerciseCatalog.filter(x=>x.movement===pattern&&isExerciseAllowed(x.id)&&!selected.some(s=>s.id===x.id)).sort((a,b)=>score(b,selected,plan)-score(a,selected,plan))[0];
 }
 function toExercise(x:CatalogExercise,sets:number):Exercise{return{id:x.id,loadType:x.loadType,nameEs:x.nameEs,nameEn:x.nameEn,mode:x.mode,equipment:x.equipment,sets,reps:x.repRange?`${x.repRange[0]}–${x.repRange[1]}`:undefined,workSeconds:x.workSeconds,restSeconds:x.restSeconds,weightSuggestion:x.weightSuggestion,coaching:x.coaching,exerciseDbQuery:x.visualFile,alternatives:[]}}
 export function generateStrengthBlock(plan:Exclude<PlanId,'OPTIONAL'>,duration:WorkoutDuration):Exercise[]{
