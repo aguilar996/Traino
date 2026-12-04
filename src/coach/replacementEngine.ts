@@ -13,7 +13,7 @@ const difficultyRank = { beginner: 1, intermediate: 2, advanced: 3 } as const;
 const overlap = <T,>(a: T[], b: T[]) => a.filter(value => b.includes(value)).length;
 
 export function findReplacements(currentId: string, reason: ReplacementReason, limit = 4): RankedReplacement[] {
-  const current = exerciseCatalog.find(e => e.id === currentId);
+  const cardioAliases: Record<string, string> = {   'elliptical-warmup': 'cardio-elliptical',   'elliptical-finisher': 'cardio-elliptical',   'treadmill-warmup': 'cardio-treadmill',   'treadmill-finisher': 'cardio-treadmill' };  const catalogId = cardioAliases[currentId] ?? currentId;  const current = exerciseCatalog.find(e => e.id === catalogId);
   if (!current) return [];
 
   return exerciseCatalog
