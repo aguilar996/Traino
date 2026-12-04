@@ -154,7 +154,30 @@ function pickDirectAccessory(
       };
     })
     .filter(result => result.priority > 0)
-    .sort((a, b) => b.priority - a.priority)[0]?.exercise;
+   .sort((a, b) => b.priority - a.priority)[0]?.exercise;
+}
+
+export function getDirectAccessoryDiagnostic() {
+  const recentWork = getRecentMuscleWork(getHistory(), 7);
+  const exercise = pickDirectAccessory(recentWork, []);
+
+  if (!exercise) return null;
+
+  const muscles = exercise.primaryMuscles.map(muscle => {
+    const work = recentWork[muscle];
+
+    return {
+      muscle,
+      directSets: work?.directSets ?? 0,
+      indirectSets: work?.indirectSets ?? 0,
+      effectiveSets: work ? getEffectiveSets(work) : 0
+    };
+  });
+
+  return {
+    exercise,
+    muscles
+  };
 }
 
 function toExercise(
