@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { exerciseCatalog } from '../data/exercises'; import { getHistory } from '../storage/history'; import { getWeeklyMuscleWork, getEffectiveSets } from '../coach/muscleWork'; import type { MuscleGroup } from '../types/catalog';
+import { exerciseCatalog } from '../data/exercises'; import { getDirectAccessoryDiagnostic } from '../coach/workoutGenerator'; import { getHistory } from '../storage/history'; import { getWeeklyMuscleWork, getEffectiveSets } from '../coach/muscleWork'; import type { MuscleGroup } from '../types/catalog';
 import { getExerciseAvailability, setExerciseAvailability, type Availability } from '../storage/exerciseAvailability';
 
 const statuses: { value: Availability; label: string }[] = [
@@ -9,12 +9,12 @@ const statuses: { value: Availability; label: string }[] = [
 export function ExerciseSettings() {
   const [filter, setFilter] = useState('');
   const [onlyHoist, setOnlyHoist] = useState(true);
-  const [revision, setRevision] = useState(0);  const weeklyMuscleWork = useMemo(   () => getWeeklyMuscleWork(getHistory()),   [] );  const muscleNames: Partial<Record<MuscleGroup, string>> = {   chest: 'Pecho',   back: 'Espalda',   shoulders: 'Hombros',   biceps: 'Bíceps',   triceps: 'Tríceps',   quadriceps: 'Cuádriceps',   hamstrings: 'Femoral',   glutes: 'Glúteos',   calves: 'Pantorrillas',   core: 'Core',   forearms: 'Antebrazos' };
+  const [revision, setRevision] = useState(0); const accessoryDiagnostic = useMemo(() => getDirectAccessoryDiagnostic(), [revision]);  const weeklyMuscleWork = useMemo(   () => getWeeklyMuscleWork(getHistory()),   [] );  const muscleNames: Partial<Record<MuscleGroup, string>> = {   chest: 'Pecho',   back: 'Espalda',   shoulders: 'Hombros',   biceps: 'Bíceps',   triceps: 'Tríceps',   quadriceps: 'Cuádriceps',   hamstrings: 'Femoral',   glutes: 'Glúteos',   calves: 'Pantorrillas',   core: 'Core',   forearms: 'Antebrazos' };
   const items = useMemo(() => exerciseCatalog.filter(e => (!onlyHoist || e.equipment.includes('hoist')) && `${e.nameEs} ${e.nameEn}`.toLowerCase().includes(filter.toLowerCase())), [filter, onlyHoist]);
   void revision;
  return <section className="exercise-settings">
 
- <h2>Trabajo muscular esta semana</h2>
+ <h2>Diagnóstico adaptativo</h2>{accessoryDiagnostic ? <div className="progression-card"><small>PRÓXIMO COMPLEMENTO DE 45 MIN</small><strong>{accessoryDiagnostic.exercise.nameEs}</strong><p>{accessoryDiagnostic.exercise.nameEn}</p><div className="last-sets">{accessoryDiagnostic.muscles.map(item => <div key={item.muscle}><span>{muscleNames[item.muscle] ?? item.muscle}</span><b>{item.directSets} directas · {item.indirectSets} indirectas</b></div>)}</div><p>Se propone para reforzar trabajo directo insuficiente en los últimos 7 días.</p></div> : <p>No hay un complemento directo necesario con los datos actuales.</p>}<h2>Trabajo muscular esta semana</h2>
 
  <p>
    Solo cuenta las series realmente registradas. El trabajo indirecto se
