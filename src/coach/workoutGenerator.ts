@@ -3,7 +3,7 @@ import type { CatalogExercise, MovementPattern } from '../types/catalog';
 import type { Exercise } from '../types/workout';
 import type { PlanId, WorkoutDuration } from '../data/workoutPlans';
 import { equipmentTransitionCost } from './equipmentOptimizer';
-import { isExerciseAllowed } from '../storage/exerciseAvailability'; import { getRecoveryEntries } from '../storage/recovery'; import { getRecoveryAdvice } from './recoveryEngine'; import { getHistory } from '../storage/history'; import { getWeeklyMuscleWork, getEffectiveSets } from './muscleWork';
+import { isExerciseAllowed } from '../storage/exerciseAvailability'; import { getRecoveryEntries } from '../storage/recovery'; import { getRecoveryAdvice } from './recoveryEngine'; import { getHistory } from '../storage/history'; import { getRecentMuscleWork, getEffectiveSets } from './muscleWork';
 
 const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
  A:['squat','horizontal-push','horizontal-pull','hinge','core-anti-extension'],
@@ -32,7 +32,7 @@ function score(
     ? 8
     : 0;
 
-  const weeklyWork = getWeeklyMuscleWork(getHistory());
+  const weeklyWork = getRecentMuscleWork(getHistory(), 7);
 
   for (const muscle of x.primaryMuscles) {
     const work = weeklyWork[muscle];
