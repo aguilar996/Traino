@@ -5,6 +5,7 @@ import { buildWorkoutPlan, type WorkoutDuration } from './data/workoutPlans';
 import { getCompletedThisWeek } from './storage/history';
 import { getWeeklyRecommendation } from './coach/weeklyPlanner';
 import { VolumeReview } from './components/VolumeReview';
+import { ExerciseSettings } from './components/ExerciseSettings';
 
 export default function App() {
   const [training, setTraining] = useState(false);
@@ -38,7 +39,7 @@ export default function App() {
  <section><h3>Plan de adaptación</h3><div className="roadmap"><div className={duration===30?'active':''}>Base <b>30 min</b></div><div className={duration===45?'active':''}>Progresión <b>45 min</b></div></div></section>
 
 <VolumeReview />
-
+<ExerciseSettings />
 <nav><button className="active"><Flame/>Inicio</button><button><Dumbbell/>Entrenar</button><button><CalendarDays/>Plan</button><button><Settings/>Ajustes</button></nav>
 
 </main>;
