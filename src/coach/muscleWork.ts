@@ -85,3 +85,24 @@ export function getWeeklyMuscleWork(
 
   return getMuscleWork(weeklyWorkouts);
 }
+
+
+export function getRecentMuscleWork(
+  workouts: WorkoutHistoryEntry[],
+  days = 7,
+  now = new Date()
+): MuscleWorkSummary {
+  const end = new Date(now);
+
+  const start = new Date(end);
+  start.setDate(start.getDate() - days);
+  start.setHours(end.getHours(), end.getMinutes(), end.getSeconds(), end.getMilliseconds());
+
+  const recentWorkouts = workouts.filter(workout => {
+    const startedAt = new Date(workout.startedAt);
+
+    return startedAt >= start && startedAt <= end;
+  });
+
+  return getMuscleWork(recentWorkouts);
+}
