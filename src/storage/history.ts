@@ -18,7 +18,7 @@ export type CloudSyncStatus =
 let syncing = false;
 let retryTimer: number | undefined;
 
-const RETRY_DELAY = 15000;
+const RETRY_DELAY = 15000; const SYNC_DEBOUNCE = 5000;  let syncTimer: number | undefined;
 const CONFLICT_KEY = 'traino-cloud-conflicts-v1';
 
 function getConflictIds(): string[] {
@@ -112,17 +112,7 @@ function scheduleRetry() {
   }, RETRY_DELAY);
 }
 
-function markPending(workoutId: string) {
-  const ids = getPendingIds();
 
-  if (!ids.includes(workoutId)) {
-    ids.push(workoutId);
-  }
-
-  savePendingIds(ids);
-
-  void flushCloudQueue();
-}
 
 async function sendWorkout(
   workout: WorkoutHistoryEntry
@@ -248,7 +238,22 @@ export async function flushCloudQueue(): Promise<void> {
 }
 
 function queueWorkout(workoutId: string) {
-  markPending(workoutId);
+  const ids = getPendingIds();
+
+  if (!ids.includes(workoutId)) {
+    ids.push(workoutId);
+  }
+
+  savePendingIds(ids);
+
+  if (syncTimer !== undefined) {
+    window.clearTimeout(syncTimer);
+  }
+
+  syncTimer = window.setTimeout(() => {
+    syncTimer = undefined;
+    void flushCloudQueue();
+  }, SYNC_DEBOUNCE);
 }
 
 export function startWorkout(
