@@ -13,9 +13,10 @@ const requirements:Record<Exclude<PlanId,'OPTIONAL'>,MovementPattern[]>={
 const emphasis:Record<Exclude<PlanId,'OPTIONAL'>,string[]>={A:['dumbbells','bench'],B:['hoist','dumbbells'],C:['hoist','plyobox']};
 
 function score(
-  x: CatalogExercise,
-  selected: CatalogExercise[],
-  plan: Exclude<PlanId, 'OPTIONAL'>
+ x: CatalogExercise,
+ selected: CatalogExercise[],
+ plan: Exclude<PlanId, 'OPTIONAL'>,
+ recentWork: ReturnType<typeof getRecentMuscleWork>
 ) {
   let n =
     x.hypertrophyScore * 5 +
@@ -32,7 +33,7 @@ function score(
     ? 8
     : 0;
 
-  const weeklyWork = getRecentMuscleWork(getHistory(), 7);
+const weeklyWork = recentWork;
 
   for (const muscle of x.primaryMuscles) {
     const work = weeklyWork[muscle];
@@ -55,22 +56,43 @@ function score(
 
   return n;
 }
-function pick(pattern:MovementPattern,selected:CatalogExercise[],plan:Exclude<PlanId,'OPTIONAL'>){
- return exerciseCatalog.filter(x=>x.movement===pattern&&isExerciseAllowed(x.id)&&!selected.some(s=>s.id===x.id)).sort((a,b)=>score(b,selected,plan)-score(a,selected,plan))[0];
+function pick(
+ pattern: MovementPattern,
+ selected: CatalogExercise[],
+ plan: Exclude<PlanId, 'OPTIONAL'>,
+ recentWork: ReturnType<typeof getRecentMuscleWork>
+) {
+
+ return exerciseCatalog
+  .filter(x =>
+   x.movement === pattern &&
+   isExerciseAllowed(x.id) &&
+   !selected.some(s => s.id === x.id)
+  )
+  .sort((a, b) =>
+   score(b, selected, plan, recentWork) -
+   score(a, selected, plan, recentWork)
+  )[0];
+
 }
+
 function toExercise(x:CatalogExercise,sets:number):Exercise{return{id:x.id,loadType:x.loadType,nameEs:x.nameEs,nameEn:x.nameEn,mode:x.mode,equipment:x.equipment,sets,reps:x.repRange?`${x.repRange[0]}–${x.repRange[1]}`:undefined,workSeconds:x.workSeconds,restSeconds:x.restSeconds,weightSuggestion:x.weightSuggestion,coaching:x.coaching,exerciseDbQuery:x.visualFile,alternatives:[]}}
 export function generateStrengthBlock(
   plan: Exclude<PlanId, 'OPTIONAL'>,
   duration: WorkoutDuration
 ): Exercise[] {
 
-  const selected: CatalogExercise[] = [];
+ const selected: CatalogExercise[] = [];
 
-  for (const pattern of requirements[plan]) {
-    const x = pick(pattern, selected, plan);
-    if (x) selected.push(x);
-  }
+const recentWork = getRecentMuscleWork(getHistory(), 7);
 
+for (const pattern of requirements[plan]) {
+
+ const x = pick(pattern, selected, plan, recentWork);
+
+ if (x) selected.push(x);
+
+}
   const normalSets = duration === 45 ? 3 : 2;
 
   const decision = getAdaptivePlanDecision();
