@@ -121,7 +121,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
 
         <span className="full-span">
           Accesorio
-          <b>{hoistSetup.accessory}</b>
+          <b>{hoistSetup.attachment}</b>
         </span>
 
         <span className="full-span">
