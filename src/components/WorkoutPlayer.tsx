@@ -66,7 +66,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout(workoutName); return workoutId.current; };
   const start = () => { ensureWorkout(); setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
   const goBack = () => {
-    if (index === 0 && setNo === 1 && phase === 'ready') { onExit(); return; }
+    if (index === 0 && setNo === 1) {   setPaused(true);   onExit();   return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
     if (setNo > 1) { setSetNo(s => s - 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
     if (index > 0) { const previous = sessionExercises[index - 1]; setIndex(i => i - 1); setSetNo(previous.sets); setPhase('ready'); setPaused(true); setSeconds(previous.workSeconds ?? 0); }
