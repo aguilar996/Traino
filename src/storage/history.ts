@@ -3,7 +3,7 @@ import type {
   WorkoutHistoryEntry
 } from '../types/history';
 
-import { saveCloudVersion } from './cloudVersions';
+import { getCloudVersion, saveCloudVersion } from './cloudVersions';
 
 const KEY = 'traino-history-v1';
 const PENDING_KEY = 'traino-cloud-pending-v1';
@@ -189,7 +189,7 @@ async function sendWorkout(
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(workout)
+        body: JSON.stringify({   ...workout,   expectedVersion: getCloudVersion(workout.id) ?? 0 })
       }
     );
 
