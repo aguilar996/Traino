@@ -182,7 +182,7 @@ async function sendWorkout(
 ): Promise<SyncResult> {
   try {
     const response = await fetch(
-      `${API_URL}/api/history/sync`,
+      `${API_URL}/api/history/${workout.id.startsWith('v2-') ? 'sync-v2' : 'sync'}`,
       {
         method: 'POST',
         credentials: 'include',
@@ -383,10 +383,7 @@ function queueWorkout(workoutId: string) {
 export function startWorkout(
   workoutName: string
 ): string {
-  const id =
-    `${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2, 8)}`;
+  const id = `v2-${Date.now()}-${crypto.randomUUID()}`;
 
   const entries = readAll();
 
