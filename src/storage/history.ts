@@ -388,6 +388,9 @@ function queueWorkout(workoutId: string) {   if (!canUseCloud()) return;
 export function startWorkout(
   workoutName: string
 ): string {
+  if (!getSessionMode()) {
+    throw new Error('Selecciona Guest o Cuenta antes de entrenar.');
+  }
   const id = `v2-${Date.now()}-${crypto.randomUUID()}`;
 
   const entries = readAll();
