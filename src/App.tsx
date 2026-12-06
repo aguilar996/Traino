@@ -282,46 +282,6 @@ useEffect(() => {
           onSignIn={signIn}
           onGuest={enterGuest}
         />
-
-        {(authMessage || awaitingPasskey) && (
-          <div
-            role="status"
-            aria-live="polite"
-            style={{
-              position: 'relative',
-              margin: '-180px auto 40px',
-              padding: '16px',
-              maxWidth: '380px',
-              textAlign: 'center',
-              color: '#ffffff',
-              background: '#132b3b',
-              borderRadius: '16px'
-            }}
-          >
-            {authMessage && <p>{authMessage}</p>}
-
-            {awaitingPasskey && (
-              <button
-                type="button"
-                onClick={() => void checkAccount()}
-                disabled={authLoading}
-                style={{
-                  marginTop: '12px',
-                  padding: '14px 20px',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: '#53dfb2',
-                  color: '#091b2b',
-                  fontWeight: 700
-                }}
-              >
-                {authLoading
-                  ? 'Verificando...'
-                  : 'Continuar con Passkey'}
-              </button>
-            )}
-          </div>
-        )}
       </>
     );
   }
