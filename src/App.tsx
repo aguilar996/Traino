@@ -180,13 +180,9 @@ export default function App() {
       return;
     }
 
-    // Abrimos Access mediante una acción directa del usuario.
-    // No guardamos ningún secreto ni JWT en React.
-    window.open(
-      `${API_URL}/api/me`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    
+    window.location.assign('/api/me');
+
 
     setAwaitingPasskey(true);
 
