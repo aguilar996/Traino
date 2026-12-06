@@ -3,9 +3,9 @@ import type {
   WorkoutHistoryEntry
 } from '../types/history';
 
-import { getCloudVersion, saveCloudVersion } from './cloudVersions';
+import { getCloudVersion, saveCloudVersion } from './cloudVersions'; import { getSessionMode, canUseCloud } from './sessionMode';
 
-const KEY = 'traino-history-v1';
+const KEY = 'traino-history-v1';  function historyKey(): string {   const mode = getSessionMode();    if (mode === 'guest') return `${KEY}-guest`;   if (mode === 'account') return `${KEY}-account`;    return ''; }
 const PENDING_KEY = 'traino-cloud-pending-v1';
 const CONFLICT_KEY = 'traino-cloud-conflicts-v1';
 
@@ -51,7 +51,7 @@ function notifyCloudStatus() {
 function readAll(): WorkoutHistoryEntry[] {
   try {
     const value = JSON.parse(
-      localStorage.getItem(KEY) ?? '[]'
+      localStorage.getItem(historyKey()) ?? '[]'
     );
 
     return Array.isArray(value) ? value : [];
@@ -61,8 +61,12 @@ function readAll(): WorkoutHistoryEntry[] {
 }
 
 function writeAll(entries: WorkoutHistoryEntry[]) {
+  const key = historyKey();
+
+  if (!key) return;
+
   localStorage.setItem(
-    KEY,
+    key,
     JSON.stringify(entries)
   );
 }
@@ -180,6 +184,7 @@ function scheduleRetry() {
 async function sendWorkout(
   workout: WorkoutHistoryEntry
 ): Promise<SyncResult> {
+  if (!canUseCloud()) return 'auth';
   try {
     const response = await fetch(
       `${API_URL}/api/history/${workout.id.startsWith('v2-') ? 'sync-v2' : 'sync'}`,
@@ -262,7 +267,7 @@ async function sendWorkout(
   }
 }
 
-export async function flushCloudQueue(): Promise<void> {
+export async function flushCloudQueue(): Promise<void> {   if (!canUseCloud()) return;
   if (syncing) return;
 
   if (!navigator.onLine) {
@@ -360,7 +365,7 @@ export async function flushCloudQueue(): Promise<void> {
   }
 }
 
-function queueWorkout(workoutId: string) {
+function queueWorkout(workoutId: string) {   if (!canUseCloud()) return;
   const pending = getPendingIds();
 
   if (!pending.includes(workoutId)) {
