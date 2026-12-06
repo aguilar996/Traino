@@ -35,7 +35,10 @@ export type CloudSyncStatus =
   | 'synced'
   | 'pending'
   | 'syncing'
-  | 'conflict';
+  | 'conflict'
+  | 'loading'
+  | 'unavailable'
+  | 'local';
 
 type SyncResult =
   | 'success'
@@ -49,6 +52,24 @@ let syncTimer: number | undefined;
 
 let retryAttempt = 0;
 let authRequired = false;
+
+type HistoryLoadState =
+  | 'not-loaded'
+  | 'loading'
+  | 'ready'
+  | 'unavailable';
+
+let historyLoadState: HistoryLoadState = 'not-loaded';
+let historyLoadUserId: string | null = null;
+
+function setHistoryLoadState(
+  userId: string,
+  state: HistoryLoadState
+) {
+  historyLoadUserId = userId;
+  historyLoadState = state;
+  notifyCloudStatus();
+}
 
 function sessionKey(baseKey: string): string | null {
   if (!getSession()) return null;
@@ -167,7 +188,11 @@ function markConflict(workoutId: string) {
 }
 
 export function getCloudSyncStatus(): CloudSyncStatus {
-  if (!canUseCloud()) return 'synced';
+  const session = getSession();
+
+  if (session?.mode !== 'account') {
+    return 'local';
+  }
 
   if (getConflictIds().length > 0) {
     return 'conflict';
@@ -177,9 +202,23 @@ export function getCloudSyncStatus(): CloudSyncStatus {
     return 'syncing';
   }
 
-  return getPendingIds().length > 0
-    ? 'pending'
-    : 'synced';
+  if (getPendingIds().length > 0) {
+    return 'pending';
+  }
+
+  if (historyLoadUserId !== session.userId) {
+    return 'loading';
+  }
+
+  if (historyLoadState === 'unavailable') {
+    return 'unavailable';
+  }
+
+  if (historyLoadState !== 'ready') {
+    return 'loading';
+  }
+
+  return 'synced';
 }
 
 export function getPendingSyncCount(): number {
@@ -528,7 +567,132 @@ export function completeWorkout(
   queueWorkout(workoutId);
 }
 
-export async function pullCloudHistory(): Promise<boolean> {   const session = getSession();    if (     session?.mode !== 'account' ||     !session.userId   ) {     return false;   }    const userId = session.userId;    try {     const response = await fetch('/api/history', {       method: 'GET',       credentials: 'include',       cache: 'no-store'     });      if (!response.ok) {       console.warn(         '[Traino Cloud] History download failed:',         response.status       );        return false;     }      const data = await response.json();      if (       data?.ok !== true ||       data.userId !== userId ||       !Array.isArray(data.workouts)     ) {       return false;     }      const currentSession = getSession();      if (       currentSession?.mode !== 'account' ||       currentSession.userId !== userId     ) {       return false;     }      const local = readAll();      const pending = new Set([       ...getPendingIds(),       ...getConflictIds()     ]);      const merged = new Map(       local.map(workout => [         workout.id,         workout       ])     );      for (const cloudWorkout of data.workouts) {       if (         !cloudWorkout ||         typeof cloudWorkout.id !== 'string' ||         !Array.isArray(cloudWorkout.sets)       ) {         continue;       }        /* Nunca sobrescribir cambios locales pendientes. */       if (pending.has(cloudWorkout.id)) {         continue;       }        merged.set(         cloudWorkout.id,         cloudWorkout as WorkoutHistoryEntry       );        if (         Number.isInteger(cloudWorkout.version) &&         cloudWorkout.version > 0       ) {         saveCloudVersion(           cloudWorkout.id,           cloudWorkout.version         );       }     }      const entries = [...merged.values()]       .sort(         (a, b) =>           new Date(b.startedAt).getTime() -           new Date(a.startedAt).getTime()       );      writeAll(entries);      window.dispatchEvent(       new Event('traino-history-updated')     );      console.log(       '[Traino Cloud] History recovered:',       data.workouts.length,       'cloud workouts'     );      return true;   } catch (error) {     console.warn(       '[Traino Cloud] History unavailable:',       error     );      return false;   } }  export function getHistory(): WorkoutHistoryEntry[] {
+export async function pullCloudHistory(): Promise<boolean> {
+  const session = getSession();
+
+  if (
+    session?.mode !== 'account' ||
+    !session.userId
+  ) {
+    return false;
+  }
+
+  const userId = session.userId;
+
+  setHistoryLoadState(userId, 'loading');
+
+  try {
+    const response = await fetch('/api/history', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store'
+    });
+
+    if (!response.ok) {
+      setHistoryLoadState(userId, 'unavailable');
+      return false;
+    }
+
+    const data = await response.json();
+
+    if (
+      data?.ok !== true ||
+      data.userId !== userId ||
+      !Array.isArray(data.workouts)
+    ) {
+      setHistoryLoadState(userId, 'unavailable');
+      return false;
+    }
+
+    const currentSession = getSession();
+
+    if (
+      currentSession?.mode !== 'account' ||
+      currentSession.userId !== userId
+    ) {
+      return false;
+    }
+
+    const local = readAll();
+
+    const pending = new Set([
+      ...getPendingIds(),
+      ...getConflictIds()
+    ]);
+
+    const merged = new Map(
+      local.map(workout => [
+        workout.id,
+        workout
+      ])
+    );
+
+    for (const cloudWorkout of data.workouts) {
+      if (
+        !cloudWorkout ||
+        typeof cloudWorkout.id !== 'string' ||
+        !Array.isArray(cloudWorkout.sets)
+      ) {
+        continue;
+      }
+
+      /* Preserve pending local changes. */
+      if (pending.has(cloudWorko*t.id)) {
+        continue;
+      }*
+      merged.set(
+        cloudWo*kout.id,
+        cloudWorkout as W*rkoutHistoryEntry
+      );
+
+      *f (
+        Number.isInteger(cloud*orkout.version) &&
+        cloudWo*kout.version > 0
+      ) {
+       *saveCloudVersion(
+          cloudW*rkout.id,
+          cloudWorkout.v*rsion
+        );
+      }
+    }
+
+  * const entries = [...merged.values()].sort(
+      (a, b) =>
+        n*w Date(b.startedAt).getTime() -
+  *     new Date(a.startedAt).getTime*)
+    );
+
+    writeAll(entries);
+
+*   setHistoryLoadState(userId, 're*dy');
+
+    window.dispatchEvent(
+ *    new Event('traino-history-upda*ed')
+    );
+
+    console.log(
+    * '[Traino Cloud] History recovered*',
+      data.workouts.length,
+   *  'cloud workouts'
+    );
+
+    ret*rn true;
+  } catch (error) {
+    i* (
+      getSession()?.mode === 'a*count' &&
+      getSession()?.user*d === userId
+    ) {
+      setHist*ryLoadState(userId, 'unavailable')*
+    }
+
+    console.warn(
+      '[Traino Cloud] History unavailable:'*
+      error
+    );
+
+    return fa*se;
+  }
+}export function getHistory(): WorkoutHistoryEntry[] {
   return readAll();
 }
 
