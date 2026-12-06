@@ -8,5 +8,12 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "traino-db",
+      "database_id": "2a8140a6-ac49-412e-9208-7d47744518f4"
+    }
+  ]
 }
