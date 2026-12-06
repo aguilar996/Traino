@@ -5,7 +5,7 @@ export type Availability =
   | 'pending'
   | 'disabled';
 
-const KEY = 'traino-exercise-availability-v1';
+const KEY = 'traino-exercise-availability-v1';  const globallyDisabledExercises = new Set<string>([   'hoist-row' ]);
 
 function availabilityKey(): string | null {
   if (!getSessionMode()) return null;
@@ -60,5 +60,7 @@ export function setExerciseAvailability(
 export function isExerciseAllowed(
   id: string
 ): boolean {
+  if (globallyDisabledExercises.has(id)) return false;
+
   return getExerciseAvailability(id) !== 'disabled';
 }
