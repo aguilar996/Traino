@@ -171,7 +171,21 @@ export default function App() {
       setAuthLoading(false);
     }
   };
+useEffect(() => {
+  const params = new URLSearchParams(window.location.search);
 
+  if (params.get('auth') !== 'complete') {
+    return;
+  }
+
+  window.history.replaceState(
+    {},
+    '',
+    window.location.pathname
+  );
+
+  void checkAccount();
+}, []);
   const signIn = () => {
     if (authLoading) return;
 
@@ -181,7 +195,7 @@ export default function App() {
     }
 
     
-    window.location.assign('/api/me');
+    window.location.assign('/api/auth/complete');
 
 
     setAwaitingPasskey(true);
