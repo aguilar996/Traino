@@ -20,7 +20,7 @@ import {
   type WorkoutDuration
 } from './data/workoutPlans';
 
-import { getHistory } from './storage/history';
+import { getHistory, pullCloudHistory } from './storage/history';
 
 import { getContinuousPlan } from './coach/continuousPlanner';
 
@@ -76,7 +76,29 @@ export default function App() {
   );
 
   const [training, setTraining] = useState(false);
+useEffect(() => {
+  if (session?.mode !== 'account') return;
 
+  void pullCloudHistory();
+}, [session?.mode, session?.userId]);
+
+useEffect(() => {
+  const refresh = () => {
+    setHistoryVersion(n => n + 1);
+  };
+
+  window.addEventListener(
+    'traino-history-updated',
+    refresh
+  );
+
+  return () => {
+    window.removeEventListener(
+      'traino-history-updated',
+      refresh
+    );
+  };
+}, []);
   const [activeTab, setActiveTab] = useState<AppTab>('home');
 
   const [historyVersion, setHistoryVersion] = useState(0);
