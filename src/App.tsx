@@ -7,10 +7,13 @@ import {
   Flame,
   Play,
   Settings,
-  TrendingDown
+  TrendingDown,
+  LogOut
 } from 'lucide-react';
 
 import { WorkoutPlayer } from './components/WorkoutPlayer';
+
+import { WelcomeScreen } from './components/WelcomeScreen';
 
 import {
   buildWorkoutPlan,
@@ -27,22 +30,194 @@ import { VolumeReview } from './components/VolumeReview';
 
 import { ExerciseSettings } from './components/ExerciseSettings';
 
+import {
+  getSession,
+  getStorageKey,
+  setGuestSession,
+  setAccountSession,
+  clearSessionMode,
+  type TrainoSession
+} from './storage/sessionMode';
+
 type AppTab = 'home' | 'train' | 'plan' | 'settings';
 
+const API_URL =
+  'https://traino-api.aguilar996.workers.dev';
+
+const DURATION_KEY = 'traino-duration';
+
+function readDuration(): WorkoutDuration {
+  try {
+    if (!getSession()) return 30;
+
+    return Number(
+      localStorage.getItem(
+        getStorageKey(DURATION_KEY)
+      )
+    ) === 45
+      ? 45
+      : 30;
+  } catch {
+    return 30;
+  }
+}
+
+interface AuthResponse {
+  ok?: boolean;
+  authenticated?: boolean;
+  user?: {
+    id: string;
+    displayName: string;
+  } | null;
+}
+
 export default function App() {
+  const [session, setSession] = useState<TrainoSession | null>(
+    () => getSession()
+  );
+
   const [training, setTraining] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('home');
 
   const [historyVersion, setHistoryVersion] = useState(0);
 
-  const [duration, setDuration] = useState<WorkoutDuration>(() =>
-    Number(localStorage.getItem('traino-duration')) === 45 ? 45 : 30
+  const [duration, setDuration] = useState<WorkoutDuration>(
+    () => readDuration()
   );
 
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [authMessage, setAuthMessage] = useState('');
+
+  const [awaitingPasskey, setAwaitingPasskey] = useState(false);
+
+  const refreshWeekly = () => {
+    setHistoryVersion(n => n + 1);
+  };
+
+  const activateSession = () => {
+    setSession(getSession());
+    setDuration(readDuration());
+    setActiveTab('home');
+    setTraining(false);
+    refreshWeekly();
+  };
+
+  const enterGuest = () => {
+    setGuestSession();
+    setAuthMessage('');
+    setAwaitingPasskey(false);
+    activateSession();
+  };
+
+  const checkAccount = async () => {
+    setAuthLoading(true);
+    setAuthMessage('');
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/me`,
+        {
+          method: 'GET',
+          credentials: 'include'
+        }
+      );
+
+      if (!response.ok) {
+        setAuthMessage(
+          'Primero autentícate con tu Passkey y vuelve a Traino.'
+        );
+
+        return false;
+      }
+
+      const data: AuthResponse = await response.json();
+
+      if (
+        data.ok !== true ||
+        data.authenticated !== true
+      ) {
+        setAuthMessage(
+          'No pudimos verificar tu identidad.'
+        );
+
+        return false;
+      }
+
+      if (!data.user?.id) {
+        setAuthMessage(
+          'Tu Passkey es válido, pero todavía no tienes una cuenta Traino autorizada.'
+        );
+
+        return false;
+      }
+
+      setAccountSession(
+        data.user.id,
+        data.user.displayName
+      );
+
+      setAwaitingPasskey(false);
+      activateSession();
+
+      return true;
+    } catch {
+      setAuthMessage(
+        'No pudimos conectar con Traino Cloud. Comprueba tu conexión e inténtalo nuevamente.'
+      );
+
+      return false;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const signIn = () => {
+    if (authLoading) return;
+
+    if (awaitingPasskey) {
+      void checkAccount();
+      return;
+    }
+
+    // Abrimos Access mediante una acción directa del usuario.
+    // No guardamos ningún secreto ni JWT en React.
+    window.open(
+      `${API_URL}/api/me`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+
+    setAwaitingPasskey(true);
+
+    setAuthMessage(
+      'Completa la autenticación con Passkey en la nueva pestaña. Después vuelve aquí y pulsa Continuar.'
+    );
+  };
+
+  const signOut = () => {
+    clearSessionMode();
+
+    setSession(null);
+    setTraining(false);
+    setActiveTab('home');
+    setDuration(30);
+    setAuthMessage('');
+    setAwaitingPasskey(false);
+
+    refreshWeekly();
+  };
+
+  useEffect(() => {
+    if (!training && session) {
+      refreshWeekly();
+    }
+  }, [training, session]);
+
   const status = useMemo(
-    () => getContinuousPlan(getHistory()),
-    [historyVersion]
+    () => getContinuousPlan(session ? getHistory() : []),
+    [historyVersion, session]
   );
 
   const weeklyDone = Math.min(status.main, 3);
@@ -52,21 +227,90 @@ export default function App() {
   const planId = optional ? 'OPTIONAL' : status.next;
 
   const plan = useMemo(
-    () => buildWorkoutPlan(planId, duration),
-    [planId, duration, historyVersion]
+    () => session
+      ? buildWorkoutPlan(planId, duration)
+      : null,
+    [session, planId, duration, historyVersion]
   );
 
-  const refreshWeekly = () =>
-    setHistoryVersion(n => n + 1);
-
-  useEffect(() => {
-    if (!training) refreshWeekly();
-  }, [training]);
-
   const changeDuration = (value: WorkoutDuration) => {
+    if (!session) return;
+
     setDuration(value);
-    localStorage.setItem('traino-duration', String(value));
+
+    localStorage.setItem(
+      getStorageKey(DURATION_KEY),
+      String(value)
+    );
   };
+
+  if (!session) {
+    return (
+      <>
+        <WelcomeScreen
+          onSignIn={signIn}
+          onGuest={enterGuest}
+        />
+
+        {(authMessage || awaitingPasskey) && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              position: 'relative',
+              margin: '-180px auto 40px',
+              padding: '16px',
+              maxWidth: '380px',
+              textAlign: 'center',
+              color: '#ffffff',
+              background: '#132b3b',
+              borderRadius: '16px'
+            }}
+          >
+            {authMessage && <p>{authMessage}</p>}
+
+            {awaitingPasskey && (
+              <button
+                type="button"
+                onClick={() => void checkAccount()}
+                disabled={authLoading}
+                style={{
+                  marginTop: '12px',
+                  padding: '14px 20px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#53dfb2',
+                  color: '#091b2b',
+                  fontWeight: 700
+                }}
+              >
+                {authLoading
+                  ? 'Verificando...'
+                  : 'Continuar con Passkey'}
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (!plan) return null;
+
+  const displayName =
+    session.mode === 'guest'
+      ? 'Guest'
+      : session.displayName || 'Usuario';
+
+  const initials =
+    session.mode === 'guest'
+      ? 'G'
+      : displayName
+          .split(' ')
+          .map(part => part.charAt(0))
+          .join('')
+          .slice(0, 2)
+          .toUpperCase();
 
   if (training) {
     return (
@@ -119,6 +363,7 @@ export default function App() {
 
         <div>
           <button
+            type="button"
             className={duration === 30 ? 'active' : ''}
             onClick={() => changeDuration(30)}
           >
@@ -126,6 +371,7 @@ export default function App() {
           </button>
 
           <button
+            type="button"
             className={duration === 45 ? 'active' : ''}
             onClick={() => changeDuration(45)}
           >
@@ -135,6 +381,7 @@ export default function App() {
       </div>
 
       <button
+        type="button"
         className="start"
         onClick={() => setTraining(true)}
       >
@@ -152,14 +399,21 @@ export default function App() {
       <header className="hero">
         <div>
           <span className="eyebrow">TRAINO</span>
-          <h1>Hola, JD</h1>
+
+          <h1>Hola, {displayName}</h1>
 
           <p>
             Tu primera etapa: consistencia, pérdida de grasa y fuerza.
           </p>
+
+          <small>
+            {session.mode === 'guest'
+              ? 'Modo invitado · Solo almacenamiento local'
+              : 'Cuenta Traino · Cloud Sync'}
+          </small>
         </div>
 
-        <div className="avatar">JD</div>
+        <div className="avatar">{initials}</div>
       </header>
 
       {activeTab === 'home' && (
@@ -181,8 +435,7 @@ export default function App() {
               <strong>✓ Objetivo semanal alcanzado</strong>
 
               <span>
-                La siguiente sesión es opcional y no avanza la rotación
-                A/B/C.
+                La siguiente sesión es opcional y no avanza la rotación A/B/C.
               </span>
             </section>
           )}
@@ -204,6 +457,7 @@ export default function App() {
 
               <div>
                 <small>PLAN ACTUAL</small>
+
                 <strong>
                   {duration} min · {weeklyDone}/3
                 </strong>
@@ -217,10 +471,11 @@ export default function App() {
         <>
           <section>
             <span className="eyebrow">ENTRENAR</span>
+
             <h2>Tu próxima sesión</h2>
+
             <p>
-              Entrenamiento preparado según tu rotación, Recovery y
-              decisiones adaptativas.
+              Entrenamiento preparado según tu rotación, Recovery y decisiones adaptativas.
             </p>
           </section>
 
@@ -232,11 +487,11 @@ export default function App() {
         <>
           <section>
             <span className="eyebrow">PLAN</span>
+
             <h2>Plan de adaptación</h2>
 
             <p>
-              La duración y la carga de trabajo evolucionan con tu
-              historial y recuperación.
+              La duración y la carga de trabajo evolucionan con tu historial y recuperación.
             </p>
 
             <div className="roadmap">
@@ -268,17 +523,40 @@ export default function App() {
         <>
           <section>
             <span className="eyebrow">AJUSTES</span>
+
             <h2>Entrenamiento adaptativo</h2>
 
             <p>
-              Revisa recuperación, volumen, trabajo muscular y
-              disponibilidad de ejercicios.
+              Revisa recuperación, volumen, trabajo muscular y disponibilidad de ejercicios.
             </p>
           </section>
 
           <VolumeReview />
 
           <ExerciseSettings />
+
+          <section style={{ marginTop: '24px' }}>
+            <button
+              type="button"
+              onClick={signOut}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                width: '100%',
+                padding: '15px',
+                borderRadius: '14px',
+                border: '1px solid #52677b',
+                background: 'transparent',
+                color: 'inherit',
+                fontWeight: 600
+              }}
+            >
+              <LogOut size={18} />
+              Volver a Welcome
+            </button>
+          </section>
         </>
       )}
 
