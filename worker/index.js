@@ -573,7 +573,24 @@ async function readHistory(env, userId) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+if (
+  request.method === 'GET' &&
+  url.pathname === '/api/auth/complete'
+) {
+  try {
+    await verifyAccessIdentity(request, env);
 
+    return Response.redirect(
+      `${url.origin}/?auth=complete`,
+      302
+    );
+  } catch {
+    return json({
+      ok: false,
+      error: 'Authentication required'
+    }, 401);
+  }
+}
     // ---------------------------------------------
     // HEALTH
     // ---------------------------------------------
