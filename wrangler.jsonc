@@ -3,6 +3,10 @@
   "name": "traino",
   "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
+"vars": {
+  "POLICY_AUD": "516d2a96cba6e193c3c8e1ede05e30f72b05f0906a7697018ef7c3f12dda22f8",
+  "TEAM_DOMAIN": "https://misty-grass-1b2e.cloudflareaccess.com"
+},
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
