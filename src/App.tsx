@@ -41,8 +41,7 @@ import {
 
 type AppTab = 'home' | 'train' | 'plan' | 'settings';
 
-const API_URL =
-  'https://traino-api.aguilar996.workers.dev';
+const API_URL =const API_URL = '';
 
 const DURATION_KEY = 'traino-duration';
 
