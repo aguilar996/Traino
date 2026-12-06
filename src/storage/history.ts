@@ -19,8 +19,7 @@ const KEY = 'traino-history-v1';
 const PENDING_KEY = 'traino-cloud-pending-v1';
 const CONFLICT_KEY = 'traino-cloud-conflicts-v1';
 
-const API_URL =
-  'https://traino-api.aguilar996.workers.dev';
+const API_URL =  '';
 
 const SYNC_DEBOUNCE = 5000;
 
