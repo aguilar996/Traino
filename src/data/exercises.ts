@@ -1,5 +1,4 @@
 import type { CatalogExercise } from '../types/catalog';
-import { hoistLegExercises } from './hoistLegExercises';
 type E = CatalogExercise;
 const e=(x:E)=>x;
 export const exerciseCatalog:E[]=[
@@ -41,4 +40,84 @@ e({id:'hanging-knee-raise',nameEs:'Elevación de rodillas colgado',nameEn:'Hangi
 e({id:'cable-crunch',nameEs:'Crunch en polea',nameEn:'Cable Crunch',movement:'core-flexion',primaryMuscles:['core'],secondaryMuscles:[],equipment:['hoist'],difficulty:'intermediate',loadType:'machine',mode:'reps',defaultSets:3,repRange:[10,15],restSeconds:40,weightSuggestion:'5–20 kg',coaching:['Flexiona columna con control','Cadera estable','No tires con brazos'],compound:false,unilateral:false,fatLossScore:2,hypertrophyScore:3,fatigueScore:2}),
 e({id:'cable-side-bend',nameEs:'Flexión lateral en polea',nameEn:'Cable Side Bend',movement:'core-lateral',primaryMuscles:['core'],secondaryMuscles:[],equipment:['hoist'],difficulty:'beginner',loadType:'machine',mode:'reps',defaultSets:3,repRange:[10,15],restSeconds:35,weightSuggestion:'5–15 kg',coaching:['Movimiento lateral corto','No gires torso','Regresa controlado'],compound:false,unilateral:true,fatLossScore:2,hypertrophyScore:3,fatigueScore:2}),
 e({id:'medicine-ball-russian-twist',nameEs:'Giro ruso con balón medicinal',nameEn:'Medicine Ball Russian Twist',movement:'core-rotation',primaryMuscles:['core'],secondaryMuscles:[],equipment:['medicineball'],difficulty:'intermediate',loadType:'external',mode:'reps',defaultSets:3,repRange:[10,16],restSeconds:30,weightSuggestion:'8–12 lb',coaching:['Torso alto','Gira costillas','No muevas solo brazos'],compound:false,unilateral:false,fatLossScore:3,hypertrophyScore:2,fatigueScore:2}),
-e({   id: 'cardio-elliptical',   nameEs: 'Elíptica',   nameEn: 'Elliptical',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['elliptical'],   difficulty: 'beginner',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: ['Mantén el torso alto', 'Usa un ritmo continuo'],   compound: true,   unilateral: false,   fatLossScore: 4,   hypertrophyScore: 1,   fatigueScore: 2 }),  e({   id: 'cardio-treadmill',   nameEs: 'Caminadora',   nameEn: 'Treadmill',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['treadmill'],   difficulty: 'beginner',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: ['Camina a ritmo cómodo', 'Mantén una postura erguida'],   compound: true,   unilateral: false,   fatLossScore: 4,   hypertrophyScore: 1,   fatigueScore: 2 }),  e({   id: 'cardio-bike',   nameEs: 'Bicicleta estática',   nameEn: 'Stationary Bike',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['bike'],   difficulty: 'beginner',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: ['Ajusta la altura del asiento', 'Pedalea a ritmo constante'],   compound: true,   unilateral: false,   fatLossScore: 4,   hypertrophyScore: 1,   fatigueScore: 2 }),  e({   id: 'cardio-rower',   nameEs: 'Máquina de remo',   nameEn: 'Rowing Machine',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['rower'],   difficulty: 'intermediate',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: [     'Empuja primero con las piernas',     'Mantén la espalda neutra',     'Regresa de forma controlada'   ],   compound: true,   unilateral: false,   fatLossScore: 5,   hypertrophyScore: 2,   fatigueScore: 3 }),  ...hoistLegExercises];
+e({   id: 'cardio-elliptical',   nameEs: 'Elíptica',   nameEn: 'Elliptical',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['elliptical'],   difficulty: 'beginner',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: ['Mantén el torso alto', 'Usa un ritmo continuo'],   compound: true,   unilateral: false,   fatLossScore: 4,   hypertrophyScore: 1,   fatigueScore: 2 }),  e({   id: 'cardio-treadmill',   nameEs: 'Caminadora',   nameEn: 'Treadmill',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['treadmill'],   difficulty: 'beginner',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: ['Camina a ritmo cómodo', 'Mantén una postura erguida'],   compound: true,   unilateral: false,   fatLossScore: 4,   hypertrophyScore: 1,   fatigueScore: 2 }),  e({   id: 'cardio-bike',   nameEs: 'Bicicleta estática',   nameEn: 'Stationary Bike',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['bike'],   difficulty: 'beginner',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: ['Ajusta la altura del asiento', 'Pedalea a ritmo constante'],   compound: true,   unilateral: false,   fatLossScore: 4,   hypertrophyScore: 1,   fatigueScore: 2 }),  e({   id: 'cardio-rower',   nameEs: 'Máquina de remo',   nameEn: 'Rowing Machine',   movement: 'cardio',   primaryMuscles: ['cardio'],   secondaryMuscles: [],   equipment: ['rower'],   difficulty: 'intermediate',   loadType: 'none',   mode: 'cardio',   defaultSets: 1,   workSeconds: 300,   restSeconds: 0,   coaching: [     'Empuja primero con las piernas',     'Mantén la espalda neutra',     'Regresa de forma controlada'   ],   compound: true,   unilateral: false,   fatLossScore: 5,   hypertrophyScore: 2,   fatigueScore: 3 }), 
+ e({
+  id: 'hoist-standing-leg-curl',
+  nameEs: 'Curl femoral de pie',
+  nameEn: 'Standing Leg Curl',
+  movement: 'knee-flexion',
+  primaryMuscles: ['hamstrings'],
+  secondaryMuscles: ['calves'],
+  equipment: ['hoist'],
+  difficulty: 'intermediate',
+  mode: 'reps',
+  loadType: 'machine',
+  defaultSets: 2,
+  repRange: [10, 12],
+  restSeconds: 45,
+  weightSuggestion: '10–20 lb',
+  coaching: [
+    'Módulo de piernas: ajusta el brazo para colocar el rodillo detrás de la parte inferior de la pierna.',
+    'Bloquea completamente el pasador amarillo antes de aplicar carga.',
+    'Apóyate de forma estable y flexiona la rodilla sin balancear la cadera.',
+    'Realiza las repeticiones de ambos lados con control.'
+  ],
+  compound: false,
+  unilateral: true,
+  fatLossScore: 2,
+  hypertrophyScore: 4,
+  fatigueScore: 2
+}),
+e({
+  id: 'hoist-seated-leg-curl',
+  nameEs: 'Curl femoral sentado',
+  nameEn: 'Seated Leg Curl',
+  movement: 'knee-flexion',
+  primaryMuscles: ['hamstrings'],
+  secondaryMuscles: ['calves'],
+  equipment: ['hoist'],
+  difficulty: 'beginner',
+  mode: 'reps',
+  loadType: 'machine',
+  defaultSets: 3,
+  repRange: [10, 15],
+  restSeconds: 45,
+  weightSuggestion: '20–40 lb',
+  coaching: [
+    'Módulo de piernas: selecciona una posición inicial de flexión sentado.',
+    'Ajusta el asiento y los rodillos al cuerpo; bloquea el pasador amarillo.',
+    'Flexiona ambas rodillas tirando del rodillo hacia abajo con control.'
+  ],
+  compound: false,
+  unilateral: false,
+  fatLossScore: 2,
+  hypertrophyScore: 4,
+  fatigueScore: 2
+}),
+e({
+  id: 'hoist-seated-leg-extension',
+  nameEs: 'Extensión de piernas sentado',
+  nameEn: 'Seated Leg Extension',
+  movement: 'knee-extension',
+  primaryMuscles: ['quadriceps'],
+  secondaryMuscles: [],
+  equipment: ['hoist'],
+  difficulty: 'beginner',
+  mode: 'reps',
+  loadType: 'machine',
+  defaultSets: 3,
+  repRange: [10, 15],
+  restSeconds: 45,
+  weightSuggestion: '20–40 lb',
+  coaching: [
+    'Módulo de piernas: selecciona una posición inicial de extensión sentado.',
+    'Ajusta el asiento y los rodillos al cuerpo; bloquea el pasador amarillo.',
+    'Extiende ambas rodillas elevando el rodillo sin golpear el tope.'
+  ],
+  compound: false,
+  unilateral: false,
+  fatLossScore: 2,
+  hypertrophyScore: 4,
+  fatigueScore: 2
+})
+]; 
