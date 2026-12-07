@@ -689,7 +689,7 @@ export async function pullCloudHistory(): Promise<boolean> {
     return false;
   }
 }
-}export function getHistory(): WorkoutHistoryEntry[] {
+export function getHistory(): WorkoutHistoryEntry[] {
   return readAll();
 }
 
