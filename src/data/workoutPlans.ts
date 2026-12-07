@@ -1,12 +1,103 @@
 import type { Exercise } from '../types/workout';
-import { generateStrengthBlock } from '../coach/workoutGenerator';
-export type PlanId='A'|'B'|'C'|'OPTIONAL'; export type WorkoutDuration=30|45;
-export interface WorkoutPlan{id:PlanId;name:string;subtitle:string;duration:WorkoutDuration;exercises:Exercise[]}
-const treadmill=(finish=false):Exercise=>({id:finish?'treadmill-finisher':'treadmill-warmup',nameEs:finish?'Final en caminadora inclinada':'Calentamiento en caminadora',loadType:'none',nameEn:finish?'Incline Treadmill Finisher':'Treadmill Warm-up',mode:'cardio',equipment:['treadmill'],sets:1,workSeconds:finish?300:240,restSeconds:finish?0:20,coaching:['Camina erguido y sin sostenerte','Mantén un ritmo controlado'],cardio:{machine:'Precor Treadmill',program:'MANUAL',speedKph:finish?5.5:5.2,inclinePercent:finish?6:3},alternatives:[]});
-const elliptical=(finish=false):Exercise=>({id:finish?'elliptical-finisher':'elliptical-warmup',nameEs:finish?'Final en elíptica':'Calentamiento en elíptica',loadType:'none',nameEn:finish?'Elliptical Finisher':'Elliptical Warm-up',mode:'cardio',equipment:['elliptical'],sets:1,workSeconds:finish?300:240,restSeconds:finish?0:20,coaching:['Mantén el torso alto','Usa ritmo continuo'],cardio:{machine:'Precor EFX Elliptical',program:'MANUAL',resistance:finish?8:5,crossRamp:finish?16:12},alternatives:[]});
-export function buildWorkoutPlan(id:PlanId,duration:WorkoutDuration):WorkoutPlan{
- const names={A:['Full Body A','Fuerza base · Piernas, pecho y espalda'],B:['Full Body B','Espalda, hombros y trabajo unilateral'],C:['Full Body C','Fuerza completa + acondicionamiento'],OPTIONAL:['Cardio + Core opcional','Objetivo semanal alcanzado · Sesión ligera']} as const;
- if (id === 'OPTIONAL') {   const totalSeconds = duration * 60;    const warmup = elliptical();   warmup.workSeconds = duration === 30 ? 480 : 600;    const core = generateStrengthBlock('B', duration)     .filter(x => x.id === 'dead-bug' || x.mode === 'timer')     .slice(0, 2);    const estimatedCoreSeconds = core.reduce((total, exercise) => {     const workSeconds = exercise.mode === 'reps'       ? 45       : exercise.workSeconds ?? 30;      return total + exercise.sets * (       workSeconds + exercise.restSeconds     );   }, 0);    const finisher = elliptical(true);    finisher.workSeconds = Math.max(     300,     totalSeconds       - warmup.workSeconds       - warmup.restSeconds       - estimatedCoreSeconds   );    return {     id,     name: names[id][0],     subtitle: names[id][1],     duration,     exercises: [       warmup,       ...core,       finisher     ]   }; }
- const warm=id==='B'?elliptical():treadmill(); const finish=id==='B'?elliptical(true):treadmill(true);
- return{id,name:names[id][0],subtitle:names[id][1],duration,exercises:[warm,...generateStrengthBlock(id,duration),finish]};
+import { generateStrengthBlock, toWorkoutExercise } from '../coach/workoutGenerator';
+import { exerciseCatalog } from './exercises';
+import { getHistory } from '../storage/history';
+import { getRecoveryEntries } from '../storage/recovery';
+import { getRecoveryAdvice } from '../coach/recoveryEngine';
+import { getRecentMuscleWork, getEffectiveSets } from '../coach/muscleWork';
+import { isExerciseAllowed } from '../storage/exerciseAvailability';
+
+export type PlanId = 'A' | 'B' | 'C' | 'OPTIONAL';
+export type WorkoutDuration = 30 | 45;
+export interface WorkoutPlan { id: PlanId; name: string; subtitle: string; duration: WorkoutDuration; exercises: Exercise[]; }
+type CardioMachine = 'treadmill' | 'elliptical' | 'bike' | 'rower';
+const cardioMachines: CardioMachine[] = ['treadmill', 'elliptical', 'bike', 'rower'];
+const cardioNames: Record<CardioMachine, [string, string]> = {
+  treadmill: ['Caminadora', 'Treadmill'], elliptical: ['Elíptica', 'Elliptical'],
+  bike: ['Bicicleta de spinning', 'Spinning Bike'], rower: ['Remo Concept2', 'Concept2 Rower']
+};
+function cardio(machine: CardioMachine, finish: boolean, seconds: number): Exercise {
+  const names = cardioNames[machine];
+  return { id: `${machine}-${finish ? 'finisher' : 'warmup'}`,
+    nameEs: `${finish ? 'Cardio final' : 'Calentamiento'}: ${names[0]}`,
+    nameEn: `${finish ? 'Cardio Finisher' : 'Warm-up'}: ${names[1]}`,
+    loadType: 'none', mode: 'cardio', equipment: [machine], sets: 1,
+    workSeconds: seconds, restSeconds: finish ? 0 : 20,
+    coaching: ['Mantén un ritmo que puedas controlar.', 'Ajusta la máquina a tu comodidad y nivel de esfuerzo.'],
+    alternatives: [] };
+}
+function lastCardioMachine(): CardioMachine | undefined {
+  const completed = getHistory().filter(w => w.completedAt).sort((a, b) => Date.parse(b.completedAt!) - Date.parse(a.completedAt!));
+  for (const workout of completed) for (const set of workout.sets) {
+    const match = cardioMachines.find(m => set.exerciseId.includes(m));
+    if (match) return match;
+  }
+  return undefined;
+}
+function chooseCardio(preferred: CardioMachine): CardioMachine {
+  const last = lastCardioMachine();
+  const allowed = cardioMachines.filter(m => isExerciseAllowed(`cardio-${m}`));
+  return allowed.find(m => m !== last && m === preferred) ?? allowed.find(m => m !== last) ?? allowed[0] ?? preferred;
+}
+function optionalCore(): Exercise | undefined {
+  const history = getHistory();
+  const recentIds = new Set(history.filter(w => w.completedAt).slice(0, 3).flatMap(w => w.sets.map(s => s.exerciseId)));
+  const candidates = exerciseCatalog.filter(x => x.primaryMuscles.includes('core') && x.mode !== 'cardio' && isExerciseAllowed(x.id));
+  const chosen = candidates.sort((a, b) => Number(recentIds.has(a.id)) - Number(recentIds.has(b.id)) || a.fatigueScore - b.fatigueScore || a.id.localeCompare(b.id))[0];
+  return chosen ? toWorkoutExercise(chosen, 2) : undefined;
+}
+function optionalBalance(): Exercise | undefined {
+  const work = getRecentMuscleWork(getHistory(), 7);
+  const muscles = ['hamstrings', 'quadriceps', 'biceps', 'triceps', 'calves', 'shoulders', 'back', 'chest'];
+  const candidates = exerciseCatalog.filter(x => !x.compound && x.mode === 'reps' && isExerciseAllowed(x.id)
+    && x.primaryMuscles.some(m => muscles.includes(m)));
+  const chosen = candidates.sort((a, b) => {
+    const aWork = Math.min(...a.primaryMuscles.map(m => getEffectiveSets(work[m] ?? { directSets: 0, indirectSets: 0 })));
+    const bWork = Math.min(...b.primaryMuscles.map(m => getEffectiveSets(work[m] ?? { directSets: 0, indirectSets: 0 })));
+    return aWork - bWork || a.fatigueScore - b.fatigueScore || a.id.localeCompare(b.id);
+  })[0];
+  return chosen ? toWorkoutExercise(chosen, 2) : undefined;
+}
+function buildOptional(duration: WorkoutDuration): WorkoutPlan {
+  const history = getHistory();
+  const completedOptional = history.filter(w => w.completedAt && /opcional/i.test(w.workoutName)).length;
+  const recovery = getRecoveryAdvice(getRecoveryEntries());
+  const lowRecovery = recovery.score < 0;
+  const variant = lowRecovery ? 'recovery' : completedOptional % 3 === 0 ? 'balance' : completedOptional % 3 === 1 ? 'core' : 'conditioning';
+  const machine = chooseCardio(variant === 'recovery' ? 'treadmill' : variant === 'conditioning' ? 'rower' : 'bike');
+  const total = duration * 60;
+  const warmSeconds = variant === 'recovery' ? Math.round(total * 0.55) : Math.round(total * 0.3);
+  const exercises: Exercise[] = [cardio(machine, false, warmSeconds)];
+  if (variant === 'balance') {
+    const balance = optionalBalance(); if (balance) exercises.push(balance);
+    const core = optionalCore(); if (core) exercises.push(core);
+  } else if (variant === 'core') {
+    const core = optionalCore(); if (core) exercises.push(core);
+  } else if (variant === 'conditioning') {
+    const core = optionalCore(); if (core) exercises.push(core);
+  }
+  const middleSeconds = exercises.slice(1).reduce((sum, ex) => sum + ex.sets * ((ex.mode === 'reps' ? 50 : ex.workSeconds ?? 30) + ex.restSeconds), 0);
+  const finishSeconds = Math.max(180, total - warmSeconds - 20 - middleSeconds);
+  exercises.push(cardio(machine, true, finishSeconds));
+  const titles = {
+    recovery: ['Recuperación activa opcional', 'Cardio suave y recuperación, sin perseguir fatiga.'],
+    balance: ['Equilibrio muscular opcional', 'Accesorios para grupos menos trabajados y cardio.'],
+    core: ['Cardio + Core opcional', 'Resistencia y estabilidad del tronco.'],
+    conditioning: ['Acondicionamiento opcional', 'Cardio variado y estabilidad.']
+  } as const;
+  return { id: 'OPTIONAL', name: titles[variant][0], subtitle: titles[variant][1], duration, exercises };
+}
+export function buildWorkoutPlan(id: PlanId, duration: WorkoutDuration): WorkoutPlan {
+  if (id === 'OPTIONAL') return buildOptional(duration);
+  const names = {
+    A: ['Full Body A', 'Fuerza base · Piernas, pecho y espalda'],
+    B: ['Full Body B', 'Espalda, hombros y trabajo unilateral'],
+    C: ['Full Body C', 'Cadena posterior y fuerza equilibrada']
+  } as const;
+  const machine = chooseCardio(id === 'B' ? 'elliptical' : 'treadmill');
+  const warm = cardio(machine, false, 240);
+  const strength = generateStrengthBlock(id, duration);
+  const estimated = strength.reduce((sum, ex) => sum + ex.sets * ((ex.mode === 'reps' ? 45 : ex.workSeconds ?? 30) + ex.restSeconds), 0);
+  const finish = cardio(machine, true, Math.max(180, duration * 60 - 240 - 20 - estimated));
+  return { id, name: names[id][0], subtitle: names[id][1], duration, exercises: [warm, ...strength, finish] };
 }
