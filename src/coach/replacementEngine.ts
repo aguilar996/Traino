@@ -1,4 +1,4 @@
-import { exerciseCatalog } from '../data/exercises';
+import { exerciseCatalog } from '../data/exercises'; import { isExerciseAllowed } from '../storage/exerciseAvailability';
 import type { CatalogExercise } from '../types/catalog';
 
 export type ReplacementReason = 'occupied' | 'variation' | 'easier' | 'harder';
@@ -17,7 +17,7 @@ export function findReplacements(currentId: string, reason: ReplacementReason, l
   if (!current) return [];
 
   return exerciseCatalog
-    .filter(candidate => candidate.id !== current.id)
+    .filter(candidate => candidate.id !== current.id && isExerciseAllowed(candidate.id))
     .map(candidate => {
       let score = 0;
       if (candidate.movement === current.movement) score += 55;
