@@ -570,10 +570,7 @@ export function completeWorkout(
 export async function pullCloudHistory(): Promise<boolean> {
   const session = getSession();
 
-  if (
-    session?.mode !== 'account' ||
-    !session.userId
-  ) {
+  if (session?.mode !== 'account' || !session.userId) {
     return false;
   }
 
@@ -621,10 +618,7 @@ export async function pullCloudHistory(): Promise<boolean> {
     ]);
 
     const merged = new Map(
-      local.map(workout => [
-        workout.id,
-        workout
-      ])
+      local.map(workout => [workout.id, workout])
     );
 
     for (const cloudWorkout of data.workouts) {
@@ -636,62 +630,65 @@ export async function pullCloudHistory(): Promise<boolean> {
         continue;
       }
 
-      /* Preserve pending local changes. */
-      if (pending.has(cloudWorko*t.id)) {
+      if (pending.has(cloudWorkout.id)) {
         continue;
-      }*
+      }
+
       merged.set(
-        cloudWo*kout.id,
-        cloudWorkout as W*rkoutHistoryEntry
+        cloudWorkout.id,
+        cloudWorkout as WorkoutHistoryEntry
       );
 
-      *f (
-        Number.isInteger(cloud*orkout.version) &&
-        cloudWo*kout.version > 0
+      if (
+        Number.isInteger(cloudWorkout.version) &&
+        cloudWorkout.version > 0
       ) {
-       *saveCloudVersion(
-          cloudW*rkout.id,
-          cloudWorkout.v*rsion
+        saveCloudVersion(
+          cloudWorkout.id,
+          cloudWorkout.version
         );
       }
     }
 
-  * const entries = [...merged.values()].sort(
+    const entries = [...merged.values()].sort(
       (a, b) =>
-        n*w Date(b.startedAt).getTime() -
-  *     new Date(a.startedAt).getTime*)
+        new Date(b.startedAt).getTime() -
+        new Date(a.startedAt).getTime()
     );
 
     writeAll(entries);
 
-*   setHistoryLoadState(userId, 're*dy');
+    setHistoryLoadState(userId, 'ready');
 
     window.dispatchEvent(
- *    new Event('traino-history-upda*ed')
+      new Event('traino-history-updated')
     );
 
     console.log(
-    * '[Traino Cloud] History recovered*',
+      '[Traino Cloud] History recovered:',
       data.workouts.length,
-   *  'cloud workouts'
+      'cloud workouts'
     );
 
-    ret*rn true;
+    return true;
   } catch (error) {
-    i* (
-      getSession()?.mode === 'a*count' &&
-      getSession()?.user*d === userId
+    const currentSession = getSession();
+
+    if (
+      currentSession?.mode === 'account' &&
+      currentSession.userId === userId
     ) {
-      setHist*ryLoadState(userId, 'unavailable')*
+      setHistoryLoadState(userId, 'unavailable');
     }
 
     console.warn(
-      '[Traino Cloud] History unavailable:'*
+      '[Traino Cloud] History unavailable:',
       error
     );
 
-    return fa*se;
+    return false;
   }
+}
 }export function getHistory(): WorkoutHistoryEntry[] {
   return readAll();
 }
