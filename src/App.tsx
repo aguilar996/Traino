@@ -433,30 +433,7 @@ useEffect(() => {
 
           {renderTrainingCard()}
 
-          <section className="stats">
-            <article>
-              <TrendingDown />
-
-              <div>
-                <small>PESO INICIAL</small>
-                <strong>92.5 kg</strong>
-              </div>
-            </article>
-
-            <article>
-              <CalendarDays />
-
-              <div>
-                <small>PLAN ACTUAL</small>
-
-                <strong>
-                  {duration} min · {weeklyDone}/3
-                </strong>
-              </div>
-            </article>
-          </section>
-        </>
-      )}
+     
 
       {activeTab === 'train' && (
         <>
