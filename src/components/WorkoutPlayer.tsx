@@ -22,7 +22,6 @@ const equipmentNames: Record<string, string> = {
   kettlebell: 'Kettlebell', medicineball: 'Balón medicinal', stabilityball: 'Balón de estabilidad',
   plyobox: 'Cajón pliométrico', powertower: 'Power Tower', bike: 'Bicicleta de spinning', rower: 'Remo Concept2'
 };
-const compact = { display: 'grid', gap: 10 } as const;
 const detailsStyle = { border: '1px solid rgba(127,127,127,.25)', borderRadius: 12, padding: '12px 14px', marginTop: 10 } as const;
 const summaryStyle = { cursor: 'pointer', fontWeight: 650, padding: '3px 0' } as const;
 
@@ -36,6 +35,10 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const [weightValue, setWeightValue] = useState(20);
   const [weightUnit, setWeightUnit] = useState<'lb' | 'kg'>('lb');
   const [boxHeightIn, setBoxHeightIn] = useState<number>(16);
+  const [completed, setCompleted] = useState<Record<number, number[]>>({});
+  const [skipped, setSkipped] = useState<number[]>([]);
+  const [skipPrompt, setSkipPrompt] = useState(false);
+  const deadline = useRef<number | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
   const ex = sessionExercises[index];
@@ -55,32 +58,52 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     return () => { void wakeLock.current?.release(); };
   }, []);
 
+  // Wall-clock countdown: iOS may suspend JavaScript while another app is open.
   useEffect(() => {
-    if (!ex || paused || (phase !== 'work' && phase !== 'rest') || (ex.mode === 'reps' && phase === 'work')) return;
-    const id = window.setInterval(() => setSeconds(s => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(id);
-  }, [ex, paused, phase]);
-
+    if (paused || (phase !== 'work' && phase !== 'rest') || (phase === 'work' && ex?.mode === 'reps')) return;
+    const tick = () => {
+      if (deadline.current === null) return;
+      setSeconds(Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('focus', tick); };
+  }, [paused, phase, ex?.id]);
+  const setCountdown = (value: number, running: boolean) => {
+    setSeconds(value);
+    deadline.current = running ? Date.now() + value * 1000 : null;
+    setPaused(!running);
+  };
+  const toggleTimer = () => {
+    if (paused) setCountdown(seconds, true);
+    else { setSeconds(deadline.current === null ? seconds : Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))); deadline.current = null; setPaused(true); }
+  };
+  const resetTimer = (value: number) => setCountdown(value, !paused);
+  const scrollTop = () => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  const countDone = (i: number) => completed[i]?.length ?? 0;
+  const outstanding = () => sessionExercises.map((item, i) => ({ item, i, remaining: Math.max(0, item.sets - countDone(i)) })).filter(x => x.remaining > 0 && !skipped.includes(x.i));
   const prepareNext = () => {
     if (!ex) return;
     if (setNo < ex.sets) {
-      setSetNo(s => s + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0);
+      setSetNo(s => s + 1); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop();
     } else if (index < sessionExercises.length - 1) {
-      setIndex(i => i + 1);
+      setIndex(i => i + 1); scrollTop();
     } else {
-      setPhase('done'); setPaused(true);
+      setPhase('done'); setPaused(true); scrollTop();
     }
   };
 
   useEffect(() => {
     if (seconds !== 0 || paused || !ex) return;
-    if (phase === 'work') { setPhase('confirm'); setPaused(true); }
-    if (phase === 'rest') prepareNext();
+    if (phase === 'work') { deadline.current = null; setPhase('confirm'); setPaused(true); scrollTop(); }
+    if (phase === 'rest') { deadline.current = null; prepareNext(); }
   }, [seconds, paused, phase, ex]);
 
   useEffect(() => {
     if (!ex) return;
-    setSetNo(1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0);
+    setSetNo(Math.min(ex.sets, (completed[index]?.length ?? 0) + 1)); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop();
     setReps(parseInt(ex.reps ?? '10', 10) || 10);
     const advice = getProgressionAdvice(getLastSets(ex.id), ex);
     const suggested = advice?.recommendedWeight ?? Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
@@ -96,12 +119,12 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   }, [index, sessionExercises]);
 
   const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout(workoutName); return workoutId.current; };
-  const start = () => { ensureWorkout(); setPhase('work'); setPaused(false); setSeconds(ex.workSeconds ?? 0); };
+  const start = () => { ensureWorkout(); setPhase('work'); setCountdown(ex.workSeconds ?? 0, true); scrollTop(); };
   const goBack = () => {
     if (index === 0 && setNo === 1) { setPaused(true); onExit(); return; }
-    if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
-    if (setNo > 1) { setSetNo(s => s - 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
-    if (index > 0) { const previous = sessionExercises[index - 1]; setIndex(i => i - 1); setSetNo(previous.sets); setPhase('ready'); setPaused(true); setSeconds(previous.workSeconds ?? 0); }
+    if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
+    if (setNo > 1) { setSetNo(s => s - 1); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
+    if (index > 0) { const previous = sessionExercises[index - 1]; setIndex(i => i - 1); setSetNo(previous.sets); setPhase('ready'); setCountdown(previous.workSeconds ?? 0, false); scrollTop(); }
   };
   const recordCurrentSet = () => {
     recordSet(ensureWorkout(), {
@@ -112,20 +135,31 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
       weightUnit: usesLoad ? weightUnit : undefined,
       completedAt: new Date().toISOString()
     });
+    setCompleted(current => ({ ...current, [index]: [...new Set([...(current[index] ?? []), setNo])] }));
   };
   const beginRest = () => {
     if (ex.restSeconds <= 0) { prepareNext(); return; }
-    setPhase('rest'); setSeconds(ex.restSeconds); setPaused(false);
+    setPhase('rest'); setCountdown(ex.restSeconds, true); scrollTop();
   };
   const confirmAndRest = () => { recordCurrentSet(); beginRest(); };
-  const finishTimerEarly = () => { setSeconds(0); setPaused(true); setPhase('confirm'); };
+  const finishTimerEarly = () => { setCountdown(0, false); setPhase('confirm'); scrollTop(); };
   const goForward = () => {
-    if (phase === 'work' && ex.mode !== 'reps') { prepareNext(); return; }
-    if (phase === 'confirm') { confirmAndRest(); return; }
-    if (phase === 'rest') { prepareNext(); return; }
-    if (setNo < ex.sets) { setSetNo(n => n + 1); setPhase('ready'); setPaused(true); setSeconds(ex.workSeconds ?? 0); return; }
-    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); return; }
-    setPhase('done');
+    if (phase === 'rest') { deadline.current = null; prepareNext(); return; }
+    if (phase === 'confirm' || countDone(index) < ex.sets) { setSkipPrompt(true); return; }
+    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); scrollTop(); }
+    else { setPhase('done'); }
+  };
+  const skipCurrent = () => {
+    setSkipped(current => [...new Set([...current, index])]);
+    setSkipPrompt(false); deadline.current = null;
+    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); scrollTop(); }
+    else { setPhase('done'); }
+  };
+  const revisit = (i: number) => {
+    setSkipped(current => current.filter(x => x !== i));
+    setIndex(i); setPhase('ready');
+    setSetNo(Math.min(sessionExercises[i].sets, countDone(i) + 1));
+    scrollTop();
   };
   const catalogToWorkoutExercise = (item: CatalogExercise): Exercise => ({
     id: item.id, loadType: item.loadType, nameEs: item.nameEs, nameEn: item.nameEn, mode: item.mode,
@@ -143,19 +177,24 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
       if (machine) replacement.cardio = { machine: machines[machine], program: 'MANUAL' };
     }
     setSessionExercises(current => current.map((old, i) => i === index ? replacement : old));
-    setPhase('ready'); setPaused(true); setSeconds(replacement.workSeconds ?? 0);
+    setPhase('ready'); setCountdown(replacement.workSeconds ?? 0, false);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10);
     setReplaceOpen(false); setReplaceReason(null);
   };
   const saveAndExit = () => { if (workoutId.current) completeWorkout(workoutId.current); onExit(); };
 
   if (!ex || phase === 'done') return (
-    <main className="player centered"><div><div className="success">✓</div><h1>Entrenamiento completado</h1>
-      <p>Excelente. La próxima sesión utilizará tus resultados para ajustar la carga.</p>
-      <button type="button" className="primary" onClick={saveAndExit}>Guardar y terminar</button>
+    <main className="player centered"><div style={{ width: '100%', maxWidth: 520 }}>
+      <div className="success">✓</div><h1>Resumen del entrenamiento</h1>
+      <p>Revisa lo realizado antes de guardar. Los ejercicios pendientes no se marcarán como completados.</p>
+      <div className="traino-review-list">{sessionExercises.map((item, i) => <div key={`${item.id}-${i}`} className="traino-review-item">
+        <div><strong>{item.nameEs}</strong><small>{countDone(i)}/{item.sets} series registradas {skipped.includes(i) ? '· Omitido' : ''}</small></div>
+        {countDone(i) < item.sets && <button type="button" className="replace" onClick={() => revisit(i)}>Retomar</button>}
+      </div>)}</div>
+      {outstanding().length > 0 && <p role="status">Hay {outstanding().length} ejercicios con series pendientes. Puedes retomarlos o guardar lo realizado.</p>}
+      <button type="button" className="primary" onClick={saveAndExit}>Guardar lo realizado y terminar</button>
     </div></main>
   );
-
   return <main className="player">
     <header className="player-head">
       <button type="button" className="ghost" onClick={goBack}><ArrowLeft size={18}/> Volver</button>
@@ -180,12 +219,18 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
         <span className="full-span">Objetivo <b>{descriptor}</b></span>
       </div>}
 
+      {phase !== 'rest' && ex.cardio && <div className="traino-cardio-brief">
+        <strong>{ex.cardio.machine} · {ex.cardio.program}</strong>
+        {ex.cardio.speedKph != null && <span>Velocidad: {ex.cardio.speedKph} km/h</span>}
+        {ex.cardio.inclinePercent != null && <span>Inclinación: {ex.cardio.inclinePercent}%</span>}
+        {ex.cardio.resistance != null && <span>Resistencia: {ex.cardio.resistance}</span>}
+      </div>}
       {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
         <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
         <p>{setNo < ex.sets ? `Siguiente: serie ${setNo + 1}/${ex.sets}` : index < sessionExercises.length - 1 ? `Siguiente: ${sessionExercises[index + 1].nameEs}` : 'Último descanso'}</p>
       </div> : <>
         {ex.mode === 'reps' && usesLoad && <div className="weight-panel" style={{ marginBottom: 10 }}>
-          <span>Peso usado</span>
+          <span>{progression?.recommendedWeight != null ? `Sugerido: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
           <div className="weight-stepper">
             <button type="button" aria-label="Reducir peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, -1)?.value ?? v)}>−</button>
             <strong>{formatLoad(ex, weightValue)}</strong>
@@ -204,29 +249,6 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
           {Array.from({ length: ex.sets }).map((_, i) => <span key={i} className={`set-dot ${i < setNo ? 'filled' : ''}`} />)}
         </div>
       </>}
-
-      <div style={{ ...compact, marginTop: 10 }}>
-        {phase === 'ready' && <button type="button" className="primary" onClick={start}><Play fill="currentColor"/> Comenzar</button>}
-        {phase === 'confirm' && <div className="confirm"><h2>{ex.mode === 'reps' ? 'Confirma tus repeticiones' : 'Bloque completado'}</h2>
-          {ex.mode === 'reps' && <div className="stepper">
-            <button type="button" aria-label="Reducir repeticiones" onClick={() => setReps(r => Math.max(0, r - 1))}>−</button>
-            <strong>{reps}</strong><button type="button" aria-label="Aumentar repeticiones" onClick={() => setReps(r => r + 1)}>+</button>
-          </div>}
-          <button type="button" className="primary" onClick={confirmAndRest}>Confirmar y descansar</button>
-        </div>}
-        {phase === 'work' && <div className="controls">
-          {ex.mode !== 'reps' ? <>
-            <button type="button" className="round" onClick={() => setPaused(p => !p)} aria-label={paused ? 'Reanudar timer' : 'Pausar timer'}>{paused ? <Play/> : <Pause/>}</button>
-            <button type="button" className="round fast-forward" onClick={finishTimerEarly} aria-label="Terminar timer ahora"><FastForward/></button>
-          </> : <button type="button" className="primary" onClick={() => { setPhase('confirm'); setPaused(true); }}>Terminé la serie</button>}
-          {ex.mode !== 'reps' && <button type="button" className="round small" onClick={() => setSeconds(ex.workSeconds ?? 0)} aria-label="Reiniciar timer"><RotateCcw/></button>}
-        </div>}
-        {phase === 'rest' && <div className="controls">
-          <button type="button" className="round" onClick={() => setPaused(p => !p)} aria-label={paused ? 'Reanudar descanso' : 'Pausar descanso'}>{paused ? <Play/> : <Pause/>}</button>
-          <button type="button" className="round fast-forward" onClick={prepareNext} aria-label="Saltar descanso"><SkipForward/></button>
-          <button type="button" className="round small" onClick={() => setSeconds(ex.restSeconds)} aria-label="Reiniciar descanso"><RotateCcw/></button>
-        </div>}
-      </div>
 
       {phase !== 'rest' && <div style={{ marginTop: 14 }}>
         <details key={`visual-${ex.id}`} style={detailsStyle}>
@@ -273,6 +295,43 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
         </details>
       </div>}
     </section>
+
+    <div className="traino-action-bar">      <div className="traino-action-inner">
+        {phase === 'ready' && ex.mode !== 'reps' && <button type="button" className="primary" onClick={start}><Play fill="currentColor"/> Comenzar</button>}
+        {phase === 'ready' && ex.mode === 'reps' && <button type="button" className="primary" onClick={() => { setPhase('confirm'); scrollTop(); }}>Registrar serie</button>}
+        {phase === 'confirm' && <div className="confirm"><h2>{ex.mode === 'reps' ? 'Confirma tus repeticiones' : 'Bloque completado'}</h2>
+          {ex.mode === 'reps' && <div className="stepper">
+            <button type="button" aria-label="Reducir repeticiones" onClick={() => setReps(r => Math.max(0, r - 1))}>−</button>
+            <strong>{reps}</strong><button type="button" aria-label="Aumentar repeticiones" onClick={() => setReps(r => r + 1)}>+</button>
+          </div>}
+          <button type="button" className="primary" onClick={confirmAndRest}>Confirmar y descansar</button>
+        </div>}
+        {phase === 'work' && <div className="controls">
+          {ex.mode !== 'reps' ? <>
+            <button type="button" className="round" onClick={toggleTimer} aria-label={paused ? 'Reanudar timer' : 'Pausar timer'}>{paused ? <Play/> : <Pause/>}</button>
+            <button type="button" className="round fast-forward" onClick={finishTimerEarly} aria-label="Terminar timer ahora"><FastForward/></button>
+          </> : <button type="button" className="primary" onClick={() => { setPhase('confirm'); setPaused(true); }}>Terminé la serie</button>}
+          {ex.mode !== 'reps' && <button type="button" className="round small" onClick={() => resetTimer(ex.workSeconds ?? 0)} aria-label="Reiniciar timer"><RotateCcw/></button>}
+        </div>}
+        {phase === 'rest' && <div className="controls">
+          <button type="button" className="round" onClick={toggleTimer} aria-label={paused ? 'Reanudar descanso' : 'Pausar descanso'}>{paused ? <Play/> : <Pause/>}</button>
+          <button type="button" className="round fast-forward" onClick={prepareNext} aria-label="Saltar descanso"><SkipForward/></button>
+          <button type="button" className="round small" onClick={() => resetTimer(ex.restSeconds)} aria-label="Reiniciar descanso"><RotateCcw/></button>
+        </div>}
+      </div>
+
+    </div>
+
+    {skipPrompt && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Confirmar omisión">
+      <div className="replace-sheet">
+        <h2>¿Omitir {ex.nameEs}?</h2>
+        <p>Quedan {Math.max(0, ex.sets - countDone(index))} series sin registrar. No se contarán como realizadas.</p>
+        <div className="reason-grid">
+          <button type="button" onClick={() => setSkipPrompt(false)}>Continuar ejercicio</button>
+          <button type="button" onClick={skipCurrent}>Omitir y avanzar</button>
+        </div>
+      </div>
+    </div>}
 
     {replaceOpen && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Reemplazar ejercicio">
       <div className="replace-sheet">
