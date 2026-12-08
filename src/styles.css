@@ -618,6 +618,10 @@ nav button{background:none;border:0;color:#6f8497;display:grid;gap:4px;justify-i
     grid-column: 1;
   }
 }
+/* WorkoutPlayer 3.1: completed, partial and intentionally skipped exercises */
+.workout-progress .progress-node.skipped { background: transparent; border-color: #f2b66d; border-style: dashed; box-shadow: inset 0 0 0 2px rgba(242,182,109,.10); }
+.workout-progress .progress-node.partial { background: #b78541; border-color: #f2b66d; }
+.workout-progress .progress-node.skipped.current { box-shadow: 0 0 0 4px rgba(242,182,109,.20); }
 
 
 
