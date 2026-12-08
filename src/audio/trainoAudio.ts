@@ -1,5 +1,5 @@
 export type TrainoAudioMode = 'arcade' | 'voice' | 'silent';
-export type TrainoAudioCue = 'work-start' | 'rest-start' | 'rest-complete' | 'work-complete' | 'countdown-3' | 'countdown-2' | 'countdown-1';
+export type TrainoAudioCue = 'exercise-name' | 'series-complete' | 'work-start' | 'rest-start' | 'rest-complete' | 'work-complete' | 'countdown-3' | 'countdown-2' | 'countdown-1';
 export interface TrainoAudioSettings { mode: TrainoAudioMode; volume: number; }
 const KEY = 'traino-audio-settings-v1';
 const DEFAULTS: TrainoAudioSettings = { mode: 'arcade', volume: 1 };
@@ -53,6 +53,8 @@ function arcade(cue: TrainoAudioCue, volume: number) {
   if (!master) return;
   master.gain.value = volume;
   switch (cue) {
+    case 'exercise-name': break;
+    case 'series-complete': tone(784, .15); break;
     case 'work-start': tone(660, .16); tone(880, .19, .18); break;
     case 'rest-start': tone(660, .17); tone(490, .22, .18); break;
     case 'rest-complete': tone(740, .16); tone(990, .24, .19); break;
@@ -63,6 +65,7 @@ function arcade(cue: TrainoAudioCue, volume: number) {
   }
 }
 const spoken: Record<TrainoAudioCue, string> = {
+  'exercise-name': 'Siguiente ejercicio', 'series-complete': 'Serie completada',
   'work-start': 'Comenzamos', 'rest-start': 'Descanso', 'rest-complete': 'Descanso terminado',
   'work-complete': 'Completado', 'countdown-3': 'Tres', 'countdown-2': 'Dos', 'countdown-1': 'Uno'
 };
@@ -79,6 +82,7 @@ function speak(text: string, volume: number) {
   // Do not silently substitute a Spanish-from-Spain voice.
   if (!voice) return;
   utterance.voice = voice;
+  window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }
 export function playTrainoAudioCue(cue: TrainoAudioCue, exerciseName?: string) {
@@ -89,7 +93,8 @@ export function playTrainoAudioCue(cue: TrainoAudioCue, exerciseName?: string) {
   lastCue = cue; lastAt = now;
   if (settings.mode === 'voice') {
     ambient();
-    speak(cue === 'work-start' && exerciseName ? `${exerciseName}. Comenzamos.` : spoken[cue], settings.volume);
+    if (cue === 'work-complete') return;
+    speak(cue === 'exercise-name' && exerciseName ? exerciseName : cue === 'work-start' && exerciseName ? `${exerciseName}. Comenzamos.` : spoken[cue], settings.volume);
   } else if (initialized) arcade(cue, settings.volume);
 }
 export function stopTrainoVoice() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
