@@ -274,7 +274,9 @@ useEffect(() => {
       String(value)
     );
   };
-
+if (window.location.pathname === '/audiotest') {
+  return <AudioTest />;
+}
   if (!session) {
     return (
       <>
