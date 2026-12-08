@@ -12,6 +12,7 @@ import { getRecoveryAdvice } from '../coach/recoveryEngine';
 import { getRecoveryEntries } from '../storage/recovery';
 import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
 import { plyoBoxHeightsIn } from '../data/equipment';
+import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice } from '../audio/trainoAudio';
 
 interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -44,6 +45,8 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const ex = sessionExercises[index];
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
+  const lastAudioTick = useRef<string>('');
+  const lastPhase = useRef<Phase>('ready');
   const workoutId = useRef<string | null>(null);
   const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
@@ -71,6 +74,21 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     window.addEventListener('focus', tick);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('focus', tick); };
   }, [paused, phase, ex?.id]);
+  useEffect(() => {
+    if (phase !== 'work' && phase !== 'rest') {
+      lastAudioTick.current = '';
+      return;
+    }
+    if (paused || document.hidden || seconds < 1 || seconds > 3) return;
+    const key = `${phase}-${index}-${setNo}-${seconds}`;
+    if (lastAudioTick.current === key) return;
+    lastAudioTick.current = key;
+    playTrainoAudioCue(`countdown-${seconds}` as 'countdown-1' | 'countdown-2' | 'countdown-3');
+  }, [seconds, phase, paused, index, setNo]);
+  useEffect(() => {
+    if (lastPhase.current === 'rest' && phase === 'ready') playTrainoAudioCue('rest-complete');
+    lastPhase.current = phase;
+  }, [phase]);
   const setCountdown = (value: number, running: boolean) => {
     setSeconds(value);
     deadline.current = running ? Date.now() + value * 1000 : null;
@@ -136,7 +154,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   }, [index, sessionExercises]);
 
   const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout(workoutName); return workoutId.current; };
-  const start = () => { ensureWorkout(); setPhase('work'); setCountdown(ex.workSeconds ?? 0, true); scrollTop(); };
+  const start = () => { ensureWorkout(); void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(ex.workSeconds ?? 0, true); scrollTop(); };
   const goBack = () => {
     if (index === 0 && setNo === 1) { setPaused(true); onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
@@ -157,9 +175,9 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   };
   const beginRest = () => {
     if (ex.restSeconds <= 0) { prepareNext(); return; }
-    setPhase('rest'); setCountdown(ex.restSeconds, true); scrollTop();
+    setPhase('rest'); setCountdown(ex.restSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
   };
-  const confirmAndRest = () => { recordCurrentSet(); beginRest(); };
+  const confirmAndRest = () => { void unlockTrainoAudio().then(() => playTrainoAudioCue('work-complete')); recordCurrentSet(); beginRest(); };
   const finishTimerEarly = () => { setCountdown(0, false); setPhase('confirm'); scrollTop(); };
   const goForward = () => {
     if (phase === 'rest') { deadline.current = null; prepareNext(); return; }
@@ -198,7 +216,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     setReps(parseInt(replacement.reps ?? '10', 10) || 10);
     setReplaceOpen(false); setReplaceReason(null);
   };
-  const saveAndExit = () => { if (workoutId.current) completeWorkout(workoutId.current); onExit(); };
+  const saveAndExit = () => { stopTrainoVoice(); if (workoutId.current) completeWorkout(workoutId.current); onExit(); };
 
   if (!ex || phase === 'done') return (
     <main className="player centered"><div style={{ width: '100%', maxWidth: 520 }}>
