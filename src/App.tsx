@@ -432,7 +432,7 @@ useEffect(() => {
           )}
 
           {renderTrainingCard()}
-
+ </>
      )}
 
       {activeTab === 'train' && (
