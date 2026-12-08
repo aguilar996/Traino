@@ -57,7 +57,7 @@ export function ExerciseSettings() {
         <legend>Modo de audio</legend>
         {([
           ['arcade', '🔔 Arcade (recomendado)'],
-          ['voice', '🗣️ Voz mexicana (si está instalada)'],
+          ['voice', '🗣️ Voz latina'],
           ['silent', '🔇 Silencio']
         ] as const).map(([value, label]) => <label key={value} style={{ display: 'block', margin: '12px 0' }}>
           <input type="radio" name="traino-audio-mode" checked={audio.mode === value} onChange={() => updateAudio(value)} /> {label}
