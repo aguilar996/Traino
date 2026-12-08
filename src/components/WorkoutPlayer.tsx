@@ -46,7 +46,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const lastAudioTick = useRef<string>('');
-  const lastPhase = useRef<Phase>('ready');
+  const lastAnnouncedIndex = useRef(index);
   const workoutId = useRef<string | null>(null);
   const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
@@ -85,10 +85,12 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     lastAudioTick.current = key;
     playTrainoAudioCue(`countdown-${seconds}` as 'countdown-1' | 'countdown-2' | 'countdown-3');
   }, [seconds, phase, paused, index, setNo]);
+  // Announce each new exercise, including strength exercises without a Start button.
   useEffect(() => {
-    if (lastPhase.current === 'rest' && phase === 'ready') playTrainoAudioCue('rest-complete');
-    lastPhase.current = phase;
-  }, [phase]);
+    if (lastAnnouncedIndex.current === index) return;
+    lastAnnouncedIndex.current = index;
+    if (ex) playTrainoAudioCue('exercise-name', ex.nameEs);
+  }, [index, ex?.id]);
   const setCountdown = (value: number, running: boolean) => {
     setSeconds(value);
     deadline.current = running ? Date.now() + value * 1000 : null;
@@ -120,6 +122,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   };
   const prepareNext = () => {
     if (!ex) return;
+    if (phase === 'rest') playTrainoAudioCue('rest-complete');
     if (setNo < ex.sets) {
       setSetNo(s => s + 1);
       setPhase('ready');
@@ -177,7 +180,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     if (ex.restSeconds <= 0) { prepareNext(); return; }
     setPhase('rest'); setCountdown(ex.restSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
   };
-  const confirmAndRest = () => { void unlockTrainoAudio().then(() => playTrainoAudioCue('work-complete')); recordCurrentSet(); beginRest(); };
+  const confirmAndRest = () => { recordCurrentSet(); if (ex.restSeconds <= 0) playTrainoAudioCue('series-complete'); beginRest(); };
   const finishTimerEarly = () => { setCountdown(0, false); setPhase('confirm'); scrollTop(); };
   const goForward = () => {
     if (phase === 'rest') { deadline.current = null; prepareNext(); return; }
