@@ -247,7 +247,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
         <p>{setNo < ex.sets ? `Siguiente: serie ${setNo + 1}/${ex.sets}` : index < sessionExercises.length - 1 ? `Siguiente: ${sessionExercises[index + 1].nameEs}` : 'Último descanso'}</p>
       </div> : <>
         {ex.mode === 'reps' && usesLoad && <div className="weight-panel" style={{ marginBottom: 10 }}>
-          <span>Peso usado</span>
+          <span>{progression?.recommendedWeight != null ? `Carga inicial sugerida: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
           <div className="weight-stepper">
             <button type="button" aria-label="Reducir peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, -1)?.value ?? v)}>−</button>
             <strong>{formatLoad(ex, weightValue)}</strong>
