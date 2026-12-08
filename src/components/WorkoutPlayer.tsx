@@ -84,14 +84,31 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const scrollTop = () => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   const countDone = (i: number) => completed[i]?.length ?? 0;
   const outstanding = () => sessionExercises.map((item, i) => ({ item, i, remaining: Math.max(0, item.sets - countDone(i)) })).filter(x => x.remaining > 0 && !skipped.includes(x.i));
+  // Busca el siguiente ejercicio con series pendientes; no vuelve a los ya completados.
+  const nextPendingIndex = (from: number): number | null => {
+    for (let offset = 1; offset <= sessionExercises.length; offset++) {
+      const candidate = (from + offset) % sessionExercises.length;
+      if (candidate === from) continue;
+      if (!skipped.includes(candidate) && countDone(candidate) < sessionExercises[candidate].sets) return candidate;
+    }
+    return null;
+  };
+  const advanceToPending = () => {
+    const next = nextPendingIndex(index);
+    deadline.current = null;
+    if (next === null) { setPhase('done'); setPaused(true); scrollTop(); return; }
+    setIndex(next);
+    scrollTop();
+  };
   const prepareNext = () => {
     if (!ex) return;
     if (setNo < ex.sets) {
-      setSetNo(s => s + 1); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop();
-    } else if (index < sessionExercises.length - 1) {
-      setIndex(i => i + 1); scrollTop();
+      setSetNo(s => s + 1);
+      setPhase('ready');
+      setCountdown(ex.workSeconds ?? 0, false);
+      scrollTop();
     } else {
-      setPhase('done'); setPaused(true); scrollTop();
+      advanceToPending();
     }
   };
 
@@ -136,6 +153,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
       completedAt: new Date().toISOString()
     });
     setCompleted(current => ({ ...current, [index]: [...new Set([...(current[index] ?? []), setNo])] }));
+    setSkipped(current => current.filter(i => i !== index));
   };
   const beginRest = () => {
     if (ex.restSeconds <= 0) { prepareNext(); return; }
@@ -146,14 +164,13 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const goForward = () => {
     if (phase === 'rest') { deadline.current = null; prepareNext(); return; }
     if (phase === 'confirm' || countDone(index) < ex.sets) { setSkipPrompt(true); return; }
-    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); scrollTop(); }
-    else { setPhase('done'); }
+    advanceToPending();
   };
   const skipCurrent = () => {
     setSkipped(current => [...new Set([...current, index])]);
-    setSkipPrompt(false); deadline.current = null;
-    if (index < sessionExercises.length - 1) { setIndex(i => i + 1); scrollTop(); }
-    else { setPhase('done'); }
+    setSkipPrompt(false);
+    deadline.current = null;
+    advanceToPending();
   };
   const revisit = (i: number) => {
     setSkipped(current => current.filter(x => x !== i));
@@ -200,8 +217,8 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
       <button type="button" className="ghost" onClick={goBack}><ArrowLeft size={18}/> Volver</button>
       <div className="workout-progress" aria-label={`Ejercicio ${index + 1} de ${sessionExercises.length}`}>
         {sessionExercises.map((item, i) => <div className="progress-node-wrap" key={`${item.id}-${i}`}>
-          <span className={`progress-node ${i < index ? 'complete' : i === index ? 'current' : ''}`} />
-          {i < sessionExercises.length - 1 && <span className={`progress-line ${i < index ? 'complete' : ''}`} />}
+          <span title={`${item.nameEs}: ${countDone(i)}/${item.sets} series${skipped.includes(i) ? ' · omitido' : ''}`} className={`progress-node ${countDone(i) >= item.sets ? 'complete' : skipped.includes(i) ? 'skipped' : countDone(i) > 0 ? 'partial' : ''} ${i === index ? 'current' : ''}`} />
+          {i < sessionExercises.length - 1 && <span className={`progress-line ${countDone(i) >= item.sets ? 'complete' : ''}`} />}
         </div>)}
       </div>
       <button type="button" className="ghost" onClick={goForward}><span>Siguiente</span><SkipForward size={18}/></button>
@@ -230,7 +247,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
         <p>{setNo < ex.sets ? `Siguiente: serie ${setNo + 1}/${ex.sets}` : index < sessionExercises.length - 1 ? `Siguiente: ${sessionExercises[index + 1].nameEs}` : 'Último descanso'}</p>
       </div> : <>
         {ex.mode === 'reps' && usesLoad && <div className="weight-panel" style={{ marginBottom: 10 }}>
-          <span>{progression?.recommendedWeight != null ? `Sugerido: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
+          <span>Peso usado</span>
           <div className="weight-stepper">
             <button type="button" aria-label="Reducir peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, -1)?.value ?? v)}>−</button>
             <strong>{formatLoad(ex, weightValue)}</strong>
