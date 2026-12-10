@@ -113,30 +113,53 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     }
     return null;
   };
-  const advanceToPending = () => {
-    const next = nextPendingIndex(index);
-    deadline.current = null;
-    if (next === null) { setPhase('done'); setPaused(true); scrollTop(); return; }
-    setIndex(next);
+const advanceToPending = () => {
+  const next = nextPendingIndex(index);
+
+  deadline.current = null;
+  setPaused(true);
+
+  if (next === null) {
+    setPhase('done');
     scrollTop();
-  };
-  const prepareNext = () => {
-    if (!ex) return;
-    if (phase === 'rest') playTrainoAudioCue('rest-complete');
-    if (setNo < ex.sets) {
-      setSetNo(s => s + 1);
-      setPhase('ready');
-      setCountdown(ex.workSeconds ?? 0, false);
-      scrollTop();
-    } else {
-      advanceToPending();
-    }
-  };
+    return;
+  }
+
+  setPhase('ready');
+  setIndex(next);
+  scrollTop();
+};
+ const prepareNext = () => {
+  if (!ex) return;
+
+  const wasResting = phase === 'rest';
+
+  deadline.current = null;
+  setPaused(true);
+  setPhase('ready');
+
+  if (wasResting) {
+    playTrainoAudioCue('rest-complete');
+  }
+
+  if (setNo < ex.sets) {
+    setSetNo(current => current + 1);
+    setCountdown(ex.workSeconds ?? 0, false);
+    scrollTop();
+    return;
+  }
+
+  advanceToPending();
+};
 
   useEffect(() => {
     if (seconds !== 0 || paused || !ex) return;
     if (phase === 'work') { deadline.current = null; setPhase('confirm'); setPaused(true); scrollTop(); }
-    if (phase === 'rest') { deadline.current = null; prepareNext(); }
+    if (phase === 'rest') {
+  deadline.current = null;
+  setPaused(true);
+  prepareNext();
+}
   }, [seconds, paused, phase, ex]);
 
   useEffect(() => {
@@ -248,7 +271,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
     <section className="exercise-card" style={{ paddingBottom: 20 }}>
       <div className="pill">{phase === 'rest' ? 'DESCANSO' : phase === 'ready' ? 'PREPÁRATE' : ex.mode.toUpperCase()}</div>
       <h1>{phase === 'rest' ? 'Recupera y prepárate' : ex.nameEs}</h1>
-      <p className="english">{phase === 'rest' ? `Siguiente: ${ex.nameEs}` : ex.nameEn}</p>
+      {phase !== 'rest' && <p className="english">{ex.nameEn}</p>}
       <div style={{ fontSize: 13, opacity: .85, marginBottom: 8 }}>Ejercicio {index + 1}/{sessionExercises.length} · Serie {setNo}/{ex.sets}</div>
 
       {phase !== 'rest' && <div className="machine-settings" style={{ marginBottom: 10 }}>
@@ -265,7 +288,13 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
       </div>}
       {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
         <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
-        <p>{setNo < ex.sets ? `Siguiente: serie ${setNo + 1}/${ex.sets}` : index < sessionExercises.length - 1 ? `Siguiente: ${sessionExercises[index + 1].nameEs}` : 'Último descanso'}</p>
+        <p>
+  {setNo < ex.sets
+    ? `Después del descanso: ${ex.nameEs} · Serie ${setNo + 1}/${ex.sets}`
+    : nextPendingIndex(index) !== null
+      ? `Después del descanso: ${sessionExercises[nextPendingIndex(index)!].nameEs}`
+      : 'Último descanso · Resumen del entrenamiento'}
+</p>
       </div> : <>
         {ex.mode === 'reps' && usesLoad && <div className="weight-panel" style={{ marginBottom: 10 }}>
           <span>{progression?.recommendedWeight != null ? `Carga inicial sugerida: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
