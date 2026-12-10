@@ -15,6 +15,9 @@ import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
 import { plyoBoxHeightsIn } from '../data/equipment';
 import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice } from '../audio/trainoAudio';
 import { exerciseCatalog } from '../data/exercises';
+import { Settings2 } from 'lucide-react';
+import { getTrainoAudioSettings, saveTrainoAudioSettings, unlockTrainoAudio, type TrainoAudioMode } from '../audio/trainoAudio';
+import { LIVE_ADJUSTMENTS, adaptReps, adaptRest, type LiveEffort } from '../coach/liveAdaptation';
 
 interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -45,6 +48,8 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
   const ex = sessionExercises[index];
+  const liveRule = LIVE_ADJUSTMENTS[liveEffort];
+const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const lastAudioTick = useRef<string>('');
@@ -60,7 +65,11 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const hoistSetup = ex?.equipment.includes('hoist') ? getHoistSetup(ex.id) : null;
   const catalogExercise = exerciseCatalog.find(item => item.id === ex?.id);
 const isUnilateral = catalogExercise?.unilateral === true;
-
+const [miniSettingsOpen, setMiniSettingsOpen] = useState(false);
+const [liveEffort, setLiveEffort] = useState<LiveEffort>('normal');
+const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
+const baseLoad = useRef<Record<number, number>>({});
+const baseReps = useRef<Record<number, number>>({});
 const dumbbellCount =
   ex?.id === 'db-row' ? 1 :
   ex?.id === 'bulgarian-split-squat' ? 2 :
@@ -106,6 +115,18 @@ const loadInstruction =
     lastAudioTick.current = key;
     playTrainoAudioCue(`countdown-${seconds}` as 'countdown-1' | 'countdown-2' | 'countdown-3');
   }, [seconds, phase, paused, index, setNo]);
+  useEffect(() => {
+  if (!ex || phase !== 'ready') return;
+  const originalReps = baseReps.current[index] ?? (parseInt(ex.reps ?? '10', 10) || 10);
+  setReps(adaptReps(originalReps, liveEffort));
+  if (ex.loadType === 'external' || ex.loadType === 'machine') {
+    const originalLoad = baseLoad.current[index];
+    if (originalLoad !== undefined) {
+      const available = closestAvailableLoad(ex, originalLoad * liveRule.loadFactor);
+      setWeightValue(available?.value ?? originalLoad);
+    }
+  }
+}, [liveEffort, index, ex?.id, phase]);
   // Announce each new exercise, including strength exercises without a Start button.
   useEffect(() => {
     if (lastAnnouncedIndex.current === index) return;
@@ -202,7 +223,7 @@ const advanceToPending = () => {
     if (decision?.decision === 'accepted' && recovery.loadFactor < 1 && (ex.loadType === 'external' || ex.loadType === 'machine')) {
       adjusted = closestAvailableLoad(ex, suggested * recovery.loadFactor)?.value ?? suggested;
     }
-    setWeightValue(adjusted);
+    baseLoad.current[index] = adjusted; setWeightValue(adjusted); baseReps.current[index] = parseInt(ex.reps ?? '10', 10) || 10;
     setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
     setReplaceOpen(false); setReplaceReason(null);
   }, [index, sessionExercises]);
@@ -228,8 +249,8 @@ const advanceToPending = () => {
     setSkipped(current => current.filter(i => i !== index));
   };
   const beginRest = () => {
-    if (ex.restSeconds <= 0) { prepareNext(); return; }
-    setPhase('rest'); setCountdown(ex.restSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
+    if (ex.liveRestSeconds <= 0) { prepareNext(); return; }
+    setPhase('rest'); setCountdown(ex.liveRestSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
   };
   const confirmAndRest = () => { recordCurrentSet(); if (ex.restSeconds <= 0) playTrainoAudioCue('series-complete'); beginRest(); };
   const finishTimerEarly = () => { setCountdown(0, false); setPhase('confirm'); scrollTop(); };
@@ -293,6 +314,7 @@ const advanceToPending = () => {
           {i < sessionExercises.length - 1 && <span className={`progress-line ${countDone(i) >= item.sets ? 'complete' : ''}`} />}
         </div>)}
       </div>
+      <button type="button" className="ghost" aria-label="Ajustes durante entrenamiento" onClick={() => setMiniSettingsOpen(true)}><Settings2 size={20}/></button>
       <button type="button" className="ghost" onClick={goForward}><span>Siguiente</span><SkipForward size={18}/></button>
     </header>
 
@@ -422,7 +444,30 @@ const advanceToPending = () => {
       </div>
 
     </div>
-
+{miniSettingsOpen && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Ajustes de entrenamiento">
+  <div className="replace-sheet">
+    <button type="button" className="replace-close" aria-label="Cerrar" onClick={() => setMiniSettingsOpen(false)}><X/></button>
+    <h2>Ajustes durante el entrenamiento</h2>
+    <p>Esfuerzo actual: afecta las próximas series, nunca las ya registradas.</p>
+    <div className="reason-grid">
+      {([['strong','Fuerte'],['normal','Normal'],['tired','Cansado'],['exhausted','Muy fatigado']] as const).map(([value,label]) =>
+        <button type="button" key={value} aria-pressed={liveEffort === value} onClick={() => setLiveEffort(value)}>{label}</button>
+      )}
+    </div>
+    <p>Carga objetivo: {Math.round(liveRule.loadFactor * 100)}% · Repeticiones: -{liveRule.repReduction} · Descanso: +{liveRule.extraRest}s.</p>
+    {liveEffort === 'exhausted' && <p>Si te encuentras muy fatigado, considera terminar la sesión. Ante dolor, mareo o malestar, detén el ejercicio.</p>}
+    <h3>Audio</h3>
+    <div className="reason-grid">
+      {(['arcade','voice','silent'] as const).map(value => <button type="button" key={value} aria-pressed={audioMode === value} onClick={() => {
+        const settings = getTrainoAudioSettings();
+        saveTrainoAudioSettings({ ...settings, mode: value });
+        setAudioMode(value);
+        if (value === 'arcade') void unlockTrainoAudio();
+      }}>{value === 'arcade' ? 'Arcade' : value === 'voice' ? 'Voz' : 'Silencio'}</button>)}
+    </div>
+    <button type="button" className="primary" onClick={() => setMiniSettingsOpen(false)}>Aplicar y continuar</button>
+  </div>
+</div>}
     {skipPrompt && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Confirmar omisión">
       <div className="replace-sheet">
         <h2>¿Omitir {ex.nameEs}?</h2>
