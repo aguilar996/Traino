@@ -5,7 +5,8 @@ const KEY = 'traino-audio-settings-v1';
 const DEFAULTS: TrainoAudioSettings = { mode: 'arcade', volume: 1 };
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let initialized = false;
+let resumePending: Promise<void> | null = null;
+let listenersInstalled = false;
 let lastCue = '';
 let lastAt = 0;
 
@@ -27,13 +28,36 @@ function ambient() {
   const nav = navigator as Navigator & { audioSession?: { type: string } };
   try { if (nav.audioSession) nav.audioSession.type = 'ambient'; } catch { /* optional Safari API */ }
 }
+function installRecoveryListeners() {
+  if (listenersInstalled) return;
+  listenersInstalled = true;
+  // On iOS, resume() may require a user gesture. Do not create another context.
+  const recover = () => { if (getTrainoAudioSettings().mode === 'arcade') void resumeExistingAudio(); };
+  document.addEventListener('pointerdown', recover, { passive: true });
+  document.addEventListener('touchend', recover, { passive: true });
+  document.addEventListener('keydown', recover);
+  window.addEventListener('focus', recover);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recover(); });
+}
+async function resumeExistingAudio(): Promise<void> {
+  if (!ctx || ctx.state === 'closed') return;
+  ambient();
+  if (ctx.state === 'running') return;
+  if (resumePending) return resumePending;
+  resumePending = ctx.resume().then(() => undefined).catch(() => undefined).finally(() => { resumePending = null; });
+  return resumePending;
+}
 export async function unlockTrainoAudio(): Promise<void> {
   ambient();
   try {
-    if (!ctx) { ctx = new AudioContext(); master = ctx.createGain(); master.connect(ctx.destination); }
-    if (ctx.state !== 'running') await ctx.resume();
-    initialized = true;
-  } catch { initialized = false; }
+    if (!ctx || ctx.state === 'closed') {
+      ctx = new AudioContext();
+      master = ctx.createGain();
+      master.connect(ctx.destination);
+    }
+    installRecoveryListeners();
+    await resumeExistingAudio();
+  } catch { /* Audio is optional; never interrupt the workout */ }
 }
 function tone(freq: number, duration = 0.19, delay = 0) {
   if (!ctx || !master || ctx.state !== 'running') return;
@@ -77,9 +101,7 @@ function speak(text: string, volume: number) {
   const mexican = voices.filter(v => v.lang.toLowerCase().replace('_', '-') === 'es-mx');
   const femaleHint = /paulina|ximena|sofia|sophia|female|mujer|monica|mónica|sabina/i;
   const voice = mexican.find(v => femaleHint.test(v.name) && v.localService)
-    ?? mexican.find(v => femaleHint.test(v.name))
-;
-  // Do not silently substitute a Spanish-from-Spain voice.
+    ?? mexican.find(v => femaleHint.test(v.name));
   if (!voice) return;
   utterance.voice = voice;
   window.speechSynthesis.cancel();
@@ -95,6 +117,9 @@ export function playTrainoAudioCue(cue: TrainoAudioCue, exerciseName?: string) {
     ambient();
     if (cue === 'work-complete') return;
     speak(cue === 'exercise-name' && exerciseName ? exerciseName : cue === 'work-start' && exerciseName ? `${exerciseName}. Comenzamos.` : spoken[cue], settings.volume);
-  } else if (initialized) arcade(cue, settings.volume);
+  } else {
+    if (ctx?.state === 'running') arcade(cue, settings.volume);
+    else void resumeExistingAudio(); // Recovery only; do not replay stale cue.
+  }
 }
 export function stopTrainoVoice() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
