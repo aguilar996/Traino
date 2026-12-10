@@ -170,12 +170,12 @@ const advanceToPending = () => {
     if (!ex) return;
     setSetNo(Math.min(ex.sets, (completed[index]?.length ?? 0) + 1)); setPhase('ready');
  const isFinisher = ex.id.endsWith('-finisher');
- const decision = isFinisher && startedAt.current !== null
+ const finisherDecision = isFinisher && startedAt.current !== null
    ? calculateFinisherDuration(targetDuration, (Date.now() - startedAt.current) / 1000)
    : null;
- setIsAdaptiveFinisher(Boolean(decision));
- setFinisherNotice(Boolean(decision && decision.seconds < 60));
- setCountdown(decision ? decision.seconds : ex.workSeconds ?? 0, false); scrollTop();
+ setIsAdaptiveFinisher(Boolean(finisherDecision));
+ setFinisherNotice(Boolean(finisherDecision && finisherDecision.seconds < 60));
+ setCountdown(finisherDecision ? finisherDecision.seconds : ex.workSeconds ?? 0, false); scrollTop();
     setReps(parseInt(ex.reps ?? '10', 10) || 10);
     const advice = getProgressionAdvice(getLastSets(ex.id), ex);
     const suggested = advice?.recommendedWeight ?? Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
