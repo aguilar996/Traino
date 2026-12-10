@@ -19,7 +19,7 @@ const cardioNames: Record<CardioMachine, [string, string]> = {
 };
 function cardio(machine: CardioMachine, finish: boolean, seconds: number): Exercise {
   const names = cardioNames[machine];
-  const presets = { treadmill: { machine: 'Precor Treadmill', program: 'MANUAL', speedKph: finish ? 5 : 4.5, inclinePercent: finish ? 2 : 1 }, elliptical: { machine: 'Precor EFX Elliptical', program: 'MANUAL', resistance: finish ? 6 : 4 }, bike: { machine: 'Spinning', program: 'MANUAL' }, rower: { machine: 'Concept2', program: 'MANUAL' } } as const;
+  const presets = { treadmill: { machine: 'Precor Treadmill', program: 'MANUAL', speedKph: finish ? 5 : 4.5, inclinePercent: finish ? 2 : 1 }, elliptical: { machine: 'Precor EFX Elliptical', program: 'MANUAL', resistance: finish ? 6 : 4 }, bike: { machine: 'Stationary Bike', program: 'MANUAL' }, rower: { machine: 'Rowing Machine', program: 'MANUAL' } } as const;
   return { id: `${machine}-${finish ? 'finisher' : 'warmup'}`,
     nameEs: `${finish ? 'Cardio final' : 'Calentamiento'}: ${names[0]}`,
     nameEn: `${finish ? 'Cardio Finisher' : 'Warm-up'}: ${names[1]}`,
