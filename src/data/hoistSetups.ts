@@ -57,19 +57,19 @@ export const hoistSetups: HoistSetup[] = [
     ]
   },
 
- {
+{
   exerciseId: 'hoist-rear-delt',
   station: 'press-arms',
-  attachment: 'Dos correas con asas acolchadas',
+  attachment: 'Dos correas con asas',
   preparation: [
-    'Configura los brazos V4 para la posición Seated Rear Delt indicada por HOIST.',
-    'Ajusta los rodillos multifunción según la configuración del fabricante.',
-    'Conecta las dos correas con asas a los puntos indicados para este ejercicio.',
-    'Comprueba la posición del asiento y el recorrido sin carga.',
-    'Utiliza las asas de las correas, no los agarres rígidos horizontales o verticales.',
-    'Mantén el torso estable y realiza el movimiento lentamente, sin forzar la apertura de los hombros.'
+    'Ajusta los brazos V4 para el ejercicio Seated Rear Delt.',
+    'Ajusta los rodillos multifunción para estabilizar la posición.',
+    'Utiliza las dos correas con asas indicadas por HOIST para este movimiento.',
+    'No utilices los soportes de almacenamiento de correas como puntos de resistencia.',
+    'Antes de comenzar, verifica la posición del asiento y que ambos lados tengan recorrido libre.',
+    'Realiza una prueba con resistencia mínima y sin forzar los hombros.'
   ]
-},
+}
 
   {
     exerciseId: 'hoist-lat-pulldown',
