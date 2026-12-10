@@ -353,7 +353,7 @@ const advanceToPending = () => {
           )}</div>
         </div>}
         {ex.mode !== 'reps' ? <div className="clock" style={{ margin: '10px 0' }}>{fmt(seconds)}</div>
-          : <div className="rep-target" style={{ margin: '10px 0' }}>{descriptor}</div>}
+        : null}
         <div className="set-progress" aria-label={`Serie ${setNo} de ${ex.sets}`}>
           {Array.from({ length: ex.sets }).map((_, i) => <span key={i} className={`set-dot ${i < setNo ? 'filled' : ''}`} />)}
         </div>
