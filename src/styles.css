@@ -622,5 +622,45 @@ nav button{background:none;border:0;color:#6f8497;display:grid;gap:4px;justify-i
 .workout-progress .progress-node.skipped { background: transparent; border-color: #f2b66d; border-style: dashed; box-shadow: inset 0 0 0 2px rgba(242,182,109,.10); }
 .workout-progress .progress-node.partial { background: #b78541; border-color: #f2b66d; }
 .workout-progress .progress-node.skipped.current { box-shadow: 0 0 0 4px rgba(242,182,109,.20); }
+/* Traino unilateral compact guidance */
 
+.traino-unilateral-brief {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px 12px;
+  padding: 9px 12px;
+  margin: 8px 0;
+  border: 1px solid #28465e;
+  border-radius: 12px;
+  background: #102538;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.traino-unilateral-brief strong {
+  color: #7edfaf;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.traino-unilateral-brief span {
+  color: #eef6ff;
+  font-size: 13px;
+}
+
+.traino-unilateral-brief small {
+  color: #9bb0c1;
+  font-size: 12px;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+@media (max-width: 480px) {
+  .traino-unilateral-brief {
+    padding: 8px 10px;
+    gap: 4px 9px;
+  }
+}
 
