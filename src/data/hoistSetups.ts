@@ -57,16 +57,19 @@ export const hoistSetups: HoistSetup[] = [
     ]
   },
 
-  {
-    exerciseId: 'hoist-rear-delt',
-    station: 'press-arms',
-    attachment: 'Brazos V4',
-    preparation: [
-      'Configura los brazos para deltoide posterior.',
-      'Ajusta el asiento para trabajar con el pecho apoyado.',
-      'Comprueba que puedas abrir los brazos con un recorrido cómodo antes de seleccionar la carga.'
-    ]
-  },
+ {
+  exerciseId: 'hoist-rear-delt',
+  station: 'press-arms',
+  attachment: 'Dos correas con asas acolchadas',
+  preparation: [
+    'Configura los brazos V4 para la posición Seated Rear Delt indicada por HOIST.',
+    'Ajusta los rodillos multifunción según la configuración del fabricante.',
+    'Conecta las dos correas con asas a los puntos indicados para este ejercicio.',
+    'Comprueba la posición del asiento y el recorrido sin carga.',
+    'Utiliza las asas de las correas, no los agarres rígidos horizontales o verticales.',
+    'Mantén el torso estable y realiza el movimiento lentamente, sin forzar la apertura de los hombros.'
+  ]
+},
 
   {
     exerciseId: 'hoist-lat-pulldown',
