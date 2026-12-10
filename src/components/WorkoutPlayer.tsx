@@ -53,7 +53,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
  const startedAt = useRef<number | null>(null);
  const [finisherNotice, setFinisherNotice] = useState(false);
  const [isAdaptiveFinisher, setIsAdaptiveFinisher] = useState(false);
-  const descriptor = useMemo(   () => ex?.mode === 'reps'     ? `${ex.reps} repeticiones${isUnilateral ? ' por lado' : ''}`     : fmt(ex?.workSeconds ?? 0),   [ex, isUnilateral] );
+  const descriptor = useMemo(   () => ex?.mode === 'reps'     ? `${ex.reps} repeticiones${exerciseCatalog.find(item => item.id === ex.id)?.unilateral ? ' por lado' : ''}`     : fmt(ex?.workSeconds ?? 0),   [ex] );
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
   const usesLoad = ex?.loadType === 'external' || ex?.loadType === 'machine';
   const progression = useMemo(() => ex && usesLoad ? getProgressionAdvice(lastSets, ex) : null, [ex, lastSets, usesLoad]);
