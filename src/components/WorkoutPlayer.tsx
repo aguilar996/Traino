@@ -47,7 +47,10 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const deadline = useRef<number | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
- const ex = sessionExercises[index];
+const ex = sessionExercises[index];
+
+const [liveEffort, setLiveEffort] = useState<LiveEffort>('normal');
+const [pendingEffort, setPendingEffort] = useState<LiveEffort>('normal');
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const lastAudioTick = useRef<string>('');
@@ -56,7 +59,29 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
  const startedAt = useRef<number | null>(null);
  const [finisherNotice, setFinisherNotice] = useState(false);
  const [isAdaptiveFinisher, setIsAdaptiveFinisher] = useState(false);
-  const descriptor = useMemo(   () => ex?.mode === 'reps'     ? `${ex.reps} repeticiones${exerciseCatalog.find(item => item.id === ex.id)?.unilateral ? ' por lado' : ''}`     : fmt(ex?.workSeconds ?? 0),   [ex] );
+const descriptor = useMemo(() => {
+  if (!ex) return '';
+
+  if (ex.mode !== 'reps') {
+    return fmt(ex.workSeconds ?? 0);
+  }
+
+  const values = ex.reps?.match(/\d+/g)?.map(Number) ?? [];
+
+  const originalMin = values[0] ?? 10;
+  const originalMax = values[1] ?? originalMin;
+
+  const reduction = LIVE_ADJUSTMENTS[liveEffort].repReduction;
+
+  const min = Math.max(1, originalMin - reduction);
+  const max = Math.max(min, originalMax - reduction);
+
+  const unilateral = exerciseCatalog.some(
+    item => item.id === ex.id && item.unilateral
+  );
+
+  return `${min}–${max} repeticiones${unilateral ? ' por lado' : ''}`;
+}, [ex, liveEffort]);
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
   const usesLoad = ex?.loadType === 'external' || ex?.loadType === 'machine';
   const progression = useMemo(() => ex && usesLoad ? getProgressionAdvice(lastSets, ex) : null, [ex, lastSets, usesLoad]);
@@ -64,7 +89,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const catalogExercise = exerciseCatalog.find(item => item.id === ex?.id);
 const isUnilateral = catalogExercise?.unilateral === true;
 const [miniSettingsOpen, setMiniSettingsOpen] = useState(false);
-const [liveEffort, setLiveEffort] = useState<LiveEffort>('normal');
+
   const liveRule = LIVE_ADJUSTMENTS[liveEffort];
 const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
@@ -223,7 +248,18 @@ const advanceToPending = () => {
     if (decision?.decision === 'accepted' && recovery.loadFactor < 1 && (ex.loadType === 'external' || ex.loadType === 'machine')) {
       adjusted = closestAvailableLoad(ex, suggested * recovery.loadFactor)?.value ?? suggested;
     }
-    baseLoad.current[index] = adjusted; setWeightValue(adjusted); baseReps.current[index] = parseInt(ex.reps ?? '10', 10) || 10;
+  const originalReps = parseInt(ex.reps ?? '10', 10) || 10;
+
+baseLoad.current[index] = adjusted;
+baseReps.current[index] = originalReps;
+
+const adaptedLoad = closestAvailableLoad(
+  ex,
+  adjusted * LIVE_ADJUSTMENTS[liveEffort].loadFactor
+);
+
+setWeightValue(adaptedLoad?.value ?? adjusted);
+setReps(adaptReps(originalReps, liveEffort));
     setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
     setReplaceOpen(false); setReplaceReason(null);
   }, [index, sessionExercises]);
@@ -451,11 +487,15 @@ const advanceToPending = () => {
     <p>Esfuerzo actual: afecta las próximas series, nunca las ya registradas.</p>
     <div className="reason-grid">
       {([['strong','Fuerte'],['normal','Normal'],['tired','Cansado'],['exhausted','Muy fatigado']] as const).map(([value,label]) =>
-        <button type="button" key={value} aria-pressed={liveEffort === value} onClick={() => setLiveEffort(value)}>{label}</button>
+        <button type="button" key={value} aria-pressed={pendingEffort === value} onClick={() => setPendingEffort(value)}>{label}</button>
       )}
     </div>
-    <p>Carga objetivo: {Math.round(liveRule.loadFactor * 100)}% · Repeticiones: -{liveRule.repReduction} · Descanso: +{liveRule.extraRest}s.</p>
-    {liveEffort === 'exhausted' && <p>Si te encuentras muy fatigado, considera terminar la sesión. Ante dolor, mareo o malestar, detén el ejercicio.</p>}
+    <p>
+  Carga objetivo: {Math.round(LIVE_ADJUSTMENTS[pendingEffort].loadFactor * 100)}%
+  {' · '}Repeticiones: -{LIVE_ADJUSTMENTS[pendingEffort].repReduction}
+  {' · '}Descanso: +{LIVE_ADJUSTMENTS[pendingEffort].extraRest}s
+</p>
+   {pendingEffort === 'exhausted' && <p>Si te encuentras muy fatigado, considera terminar la sesión. Ante dolor, mareo o malestar, detén el ejercicio.</p>}
     <h3>Audio</h3>
     <div className="reason-grid">
       {(['arcade','voice','silent'] as const).map(value => <button type="button" key={value} aria-pressed={audioMode === value} onClick={() => {
@@ -465,7 +505,7 @@ const advanceToPending = () => {
         if (value === 'arcade') void unlockTrainoAudio();
       }}>{value === 'arcade' ? 'Arcade' : value === 'voice' ? 'Voz' : 'Silencio'}</button>)}
     </div>
-    <button type="button" className="primary" onClick={() => setMiniSettingsOpen(false)}>Aplicar y continuar</button>
+    <button   type="button"   className="primary"   onClick={() => {     setLiveEffort(pendingEffort);     setMiniSettingsOpen(false);   }} >   Aplicar y continuar </button>
   </div>
 </div>}
     {skipPrompt && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Confirmar omisión">
