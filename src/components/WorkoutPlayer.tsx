@@ -313,7 +313,7 @@ const advanceToPending = () => {
  <span>El cardio final es opcional. Puedes finalizar este bloque sin añadir tiempo.</span>
  <button type="button" className="replace" onClick={() => { setPhase('confirm'); setCountdown(0, false); }}>Finalizar sin cardio adicional</button>
  </div>}
-      {phase !== 'rest' && isUnilateral && (
+      {phase !== 'rest' && isUnilateral && (   <div className="traino-unilateral-brief">     <strong>↔ UNILATERAL</strong>     <span>Derecha → Izquierda → Registrar</span>     {loadInstruction && <small>{loadInstruction}</small>}   </div> )}
   <div className="traino-cardio-brief">
     <strong>Ejercicio unilateral</strong>
     <span>1. Completa el lado derecho.</span>
