@@ -1,3 +1,4 @@
+import { calculateFinisherDuration } from '../coach/durationEngine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FastForward, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
 import type { Exercise } from '../types/workout';
@@ -14,7 +15,7 @@ import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
 import { plyoBoxHeightsIn } from '../data/equipment';
 import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice } from '../audio/trainoAudio';
 
-interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; }
+interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
 const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 const equipmentNames: Record<string, string> = {
@@ -26,7 +27,7 @@ const equipmentNames: Record<string, string> = {
 const detailsStyle = { border: '1px solid rgba(127,127,127,.25)', borderRadius: 12, padding: '12px 14px', marginTop: 10 } as const;
 const summaryStyle = { cursor: 'pointer', fontWeight: 650, padding: '3px 0' } as const;
 
-export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foundation' }: Props) {
+export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foundation', targetDuration }: Props) {
   const [sessionExercises, setSessionExercises] = useState(exercises);
   const [index, setIndex] = useState(0);
   const [setNo, setSetNo] = useState(1);
@@ -48,6 +49,9 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const lastAudioTick = useRef<string>('');
   const lastAnnouncedIndex = useRef(index);
   const workoutId = useRef<string | null>(null);
+ const startedAt = useRef<number | null>(null);
+ const [finisherNotice, setFinisherNotice] = useState(false);
+ const [isAdaptiveFinisher, setIsAdaptiveFinisher] = useState(false);
   const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
   const usesLoad = ex?.loadType === 'external' || ex?.loadType === 'machine';
@@ -164,7 +168,14 @@ const advanceToPending = () => {
 
   useEffect(() => {
     if (!ex) return;
-    setSetNo(Math.min(ex.sets, (completed[index]?.length ?? 0) + 1)); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop();
+    setSetNo(Math.min(ex.sets, (completed[index]?.length ?? 0) + 1)); setPhase('ready');
+ const isFinisher = ex.id.endsWith('-finisher');
+ const decision = isFinisher && startedAt.current !== null
+   ? calculateFinisherDuration(targetDuration, (Date.now() - startedAt.current) / 1000)
+   : null;
+ setIsAdaptiveFinisher(Boolean(decision));
+ setFinisherNotice(Boolean(decision && decision.seconds < 60));
+ setCountdown(decision ? decision.seconds : ex.workSeconds ?? 0, false); scrollTop();
     setReps(parseInt(ex.reps ?? '10', 10) || 10);
     const advice = getProgressionAdvice(getLastSets(ex.id), ex);
     const suggested = advice?.recommendedWeight ?? Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
@@ -179,8 +190,8 @@ const advanceToPending = () => {
     setReplaceOpen(false); setReplaceReason(null);
   }, [index, sessionExercises]);
 
-  const ensureWorkout = () => { if (!workoutId.current) workoutId.current = startWorkout(workoutName); return workoutId.current; };
-  const start = () => { ensureWorkout(); void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(ex.workSeconds ?? 0, true); scrollTop(); };
+  const ensureWorkout = () => { if (!workoutId.current) { workoutId.current = startWorkout(workoutName); startedAt.current = Date.now(); } return workoutId.current; };
+  const start = () => { ensureWorkout(); if (seconds <= 0) { setPhase('confirm'); return; } void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(seconds, true); scrollTop(); };
   const goBack = () => {
     if (index === 0 && setNo === 1) { setPaused(true); onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
@@ -277,10 +288,15 @@ const advanceToPending = () => {
       {phase !== 'rest' && <div className="machine-settings" style={{ marginBottom: 10 }}>
         <strong>Equipo y objetivo</strong>
         <span className="full-span"><b>{ex.equipment.map(eq => equipmentNames[eq] ?? eq).join(' + ')}</b></span>
-        <span className="full-span">Objetivo <b>{descriptor}</b></span>
+        <span className="full-span">Objetivo <b>{isAdaptiveFinisher ? fmt(seconds) : descriptor}</b></span>
       </div>}
 
-      {phase !== 'rest' && ex.cardio && <div className="traino-cardio-brief">
+      {phase !== 'rest' && finisherNotice && ex.id.endsWith('-finisher') && <div className="traino-cardio-brief">
+ <strong>Objetivo de {targetDuration} min alcanzado.</strong>
+ <span>El cardio final es opcional. Puedes finalizar este bloque sin añadir tiempo.</span>
+ <button type="button" className="replace" onClick={() => { setPhase('confirm'); setCountdown(0, false); }}>Finalizar sin cardio adicional</button>
+ </div>}
+ {phase !== 'rest' && ex.cardio && <div className="traino-cardio-brief">
         <strong>{ex.cardio.machine} · {ex.cardio.program}</strong>
         {ex.cardio.speedKph != null && <span>Velocidad: {ex.cardio.speedKph} km/h</span>}
         {ex.cardio.inclinePercent != null && <span>Inclinación: {ex.cardio.inclinePercent}%</span>}
