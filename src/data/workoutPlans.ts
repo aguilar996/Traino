@@ -104,12 +104,5 @@ export function buildWorkoutPlan(id: PlanId, duration: WorkoutDuration): Workout
   const estimated = strength.reduce((sum, ex) => sum + estimateStrengthSeconds(ex.sets, ex.mode, ex.workSeconds, ex.restSeconds), 0);
   const cap = duration === 30 ? 300 : 480;
   const finish = cardio(finisherMachine, true, Math.min(cap, Math.max(0, duration * 60 - 240 - estimated)));
-  console.log('[Traino Plan]', {
-  plan: id,
-  duration,
-  warmup: warm.nameEs,
-  finisher: finish.nameEs,
-  finisherSeconds: finish.workSeconds
-});
   return { id, name: names[id][0], subtitle: names[id][1], duration, exercises: [warm, ...strength, finish] };
 }
