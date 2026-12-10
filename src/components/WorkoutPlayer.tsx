@@ -116,7 +116,7 @@ const loadInstruction =
     playTrainoAudioCue(`countdown-${seconds}` as 'countdown-1' | 'countdown-2' | 'countdown-3');
   }, [seconds, phase, paused, index, setNo]);
   useEffect(() => {
-  if (!ex || phase !== 'ready') return;
+  if (!ex || (phase !== 'ready' && phase !== 'rest')) return;
   const originalReps = baseReps.current[index] ?? (parseInt(ex.reps ?? '10', 10) || 10);
   setReps(adaptReps(originalReps, liveEffort));
   if (ex.loadType === 'external' || ex.loadType === 'machine') {
