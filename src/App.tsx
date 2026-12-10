@@ -309,7 +309,7 @@ if (window.location.pathname === '/audiotest') {
     return (
       <WorkoutPlayer
         exercises={plan.exercises}
-        workoutName={plan.name}
+        workoutName={plan.name} targetDuration={duration}
         onExit={() => {
           setTraining(false);
           refreshWeekly();
