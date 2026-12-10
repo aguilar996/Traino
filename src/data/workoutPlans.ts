@@ -1,3 +1,4 @@
+import { estimateStrengthSeconds } from '../coach/durationEngine';
 import type { Exercise } from '../types/workout';
 import { generateStrengthBlock, toWorkoutExercise } from '../coach/workoutGenerator';
 import { exerciseCatalog } from './exercises';
@@ -18,12 +19,14 @@ const cardioNames: Record<CardioMachine, [string, string]> = {
 };
 function cardio(machine: CardioMachine, finish: boolean, seconds: number): Exercise {
   const names = cardioNames[machine];
+  const presets = { treadmill: { machine: 'Precor Treadmill', program: 'MANUAL', speedKph: finish ? 5 : 4.5, inclinePercent: finish ? 2 : 1 }, elliptical: { machine: 'Precor EFX 833', program: 'MANUAL', resistance: finish ? 6 : 4 }, bike: { machine: 'Spinning', program: 'MANUAL' }, rower: { machine: 'Concept2', program: 'MANUAL' } } as const;
   return { id: `${machine}-${finish ? 'finisher' : 'warmup'}`,
     nameEs: `${finish ? 'Cardio final' : 'Calentamiento'}: ${names[0]}`,
     nameEn: `${finish ? 'Cardio Finisher' : 'Warm-up'}: ${names[1]}`,
     loadType: 'none', mode: 'cardio', equipment: [machine], sets: 1,
     workSeconds: seconds, restSeconds: finish ? 0 : 20,
-    coaching: ['Mantén un ritmo que puedas controlar.', 'Ajusta la máquina a tu comodidad y nivel de esfuerzo.'],
+    coaching: [finish ? 'Cardio final suave o moderado, no un sprint.' : 'Calentamiento suave y progresivo.', 'Ajusta la intensidad para poder hablar sin quedarte sin aire.'],
+    cardio: presets[machine],
     alternatives: [] };
 }
 function lastCardioMachine(): CardioMachine | undefined {
@@ -96,8 +99,10 @@ export function buildWorkoutPlan(id: PlanId, duration: WorkoutDuration): Workout
   } as const;
   const machine = chooseCardio(id === 'B' ? 'elliptical' : 'treadmill');
   const warm = cardio(machine, false, 240);
+  const finisherMachine = cardioMachines.filter(m => m !== machine && isExerciseAllowed(`cardio-${m}`))[0] ?? machine;
   const strength = generateStrengthBlock(id, duration);
-  const estimated = strength.reduce((sum, ex) => sum + ex.sets * ((ex.mode === 'reps' ? 45 : ex.workSeconds ?? 30) + ex.restSeconds), 0);
-  const finish = cardio(machine, true, Math.max(180, duration * 60 - 240 - 20 - estimated));
+  const estimated = strength.reduce((sum, ex) => sum + estimateStrengthSeconds(ex.sets, ex.mode, ex.workSeconds, ex.restSeconds), 0);
+  const cap = duration === 30 ? 300 : 480;
+  const finish = cardio(finisherMachine, true, Math.min(cap, Math.max(0, duration * 60 - 240 - estimated)));
   return { id, name: names[id][0], subtitle: names[id][1], duration, exercises: [warm, ...strength, finish] };
 }
