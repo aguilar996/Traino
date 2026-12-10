@@ -14,6 +14,7 @@ import { getRecoveryEntries } from '../storage/recovery';
 import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
 import { plyoBoxHeightsIn } from '../data/equipment';
 import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice } from '../audio/trainoAudio';
+import { exerciseCatalog } from '../data/exercises';
 
 interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
@@ -52,11 +53,27 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
  const startedAt = useRef<number | null>(null);
  const [finisherNotice, setFinisherNotice] = useState(false);
  const [isAdaptiveFinisher, setIsAdaptiveFinisher] = useState(false);
-  const descriptor = useMemo(() => ex?.mode === 'reps' ? `${ex.reps} repeticiones` : fmt(ex?.workSeconds ?? 0), [ex]);
+  const descriptor = useMemo(   () => ex?.mode === 'reps'     ? `${ex.reps} repeticiones${isUnilateral ? ' por lado' : ''}`     : fmt(ex?.workSeconds ?? 0),   [ex, isUnilateral] );
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
   const usesLoad = ex?.loadType === 'external' || ex?.loadType === 'machine';
   const progression = useMemo(() => ex && usesLoad ? getProgressionAdvice(lastSets, ex) : null, [ex, lastSets, usesLoad]);
   const hoistSetup = ex?.equipment.includes('hoist') ? getHoistSetup(ex.id) : null;
+  const catalogExercise = exerciseCatalog.find(item => item.id === ex?.id);
+const isUnilateral = catalogExercise?.unilateral === true;
+
+const dumbbellCount =
+  ex?.id === 'db-row' ? 1 :
+  ex?.id === 'bulgarian-split-squat' ? 2 :
+  ex?.id === 'db-reverse-lunge' ? 2 :
+  ex?.id === 'box-step-up' ? 2 :
+  ex?.id === 'kb-shoulder-press' ? 0 :
+  null;
+
+const loadInstruction =
+  dumbbellCount === 1 ? 'Una mancuerna' :
+  dumbbellCount === 2 ? 'Una mancuerna en cada mano' :
+  null;
+
   const replacementOptions = useMemo(() => ex && replaceReason ? findReplacements(ex.id, replaceReason) : [], [ex, replaceReason]);
 
   useEffect(() => {
@@ -296,6 +313,15 @@ const advanceToPending = () => {
  <span>El cardio final es opcional. Puedes finalizar este bloque sin añadir tiempo.</span>
  <button type="button" className="replace" onClick={() => { setPhase('confirm'); setCountdown(0, false); }}>Finalizar sin cardio adicional</button>
  </div>}
+      {phase !== 'rest' && isUnilateral && (
+  <div className="traino-cardio-brief">
+    <strong>Ejercicio unilateral</strong>
+    <span>1. Completa el lado derecho.</span>
+    <span>2. Completa el lado izquierdo.</span>
+    <span>3. Registra la serie después de ambos lados.</span>
+    {loadInstruction && <span>{loadInstruction}</span>}
+  </div>
+)}
  {phase !== 'rest' && ex.cardio && <div className="traino-cardio-brief">
         <strong>{ex.cardio.machine} · {ex.cardio.program}</strong>
         {ex.cardio.speedKph != null && <span>Velocidad: {ex.cardio.speedKph} km/h</span>}
@@ -381,7 +407,7 @@ const advanceToPending = () => {
 
     <div className="traino-action-bar">      <div className="traino-action-inner">
         {phase === 'ready' && ex.mode !== 'reps' && <button type="button" className="primary" onClick={start}><Play fill="currentColor"/> Comenzar</button>}
-        {phase === 'ready' && ex.mode === 'reps' && <button type="button" className="primary" onClick={() => { setPhase('confirm'); scrollTop(); }}>Registrar serie</button>}
+        {phase === 'ready' && ex.mode === 'reps' && <button type="button" className="primary" onClick={() => { setPhase('confirm'); scrollTop(); }}>{isUnilateral ? 'Registrar ambos lados' : 'Registrar serie'}</button>}
         {phase === 'confirm' && <div className="confirm"><h2>{ex.mode === 'reps' ? 'Confirma tus repeticiones' : 'Bloque completado'}</h2>
           {ex.mode === 'reps' && <div className="stepper">
             <button type="button" aria-label="Reducir repeticiones" onClick={() => setReps(r => Math.max(0, r - 1))}>−</button>
