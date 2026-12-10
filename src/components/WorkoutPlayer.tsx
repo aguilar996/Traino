@@ -16,7 +16,7 @@ import { plyoBoxHeightsIn } from '../data/equipment';
 import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice } from '../audio/trainoAudio';
 import { exerciseCatalog } from '../data/exercises';
 import { Settings2 } from 'lucide-react';
-import { getTrainoAudioSettings, saveTrainoAudioSettings, unlockTrainoAudio, type TrainoAudioMode } from '../audio/trainoAudio';
+import { getTrainoAudioSettings, saveTrainoAudioSettings, type TrainoAudioMode } from '../audio/trainoAudio';
 import { LIVE_ADJUSTMENTS, adaptReps, adaptRest, type LiveEffort } from '../coach/liveAdaptation';
 
 interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; }
@@ -47,9 +47,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const deadline = useRef<number | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
-  const ex = sessionExercises[index];
-  const liveRule = LIVE_ADJUSTMENTS[liveEffort];
-const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
+ const ex = sessionExercises[index];
   const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const lastAudioTick = useRef<string>('');
@@ -67,6 +65,8 @@ const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const isUnilateral = catalogExercise?.unilateral === true;
 const [miniSettingsOpen, setMiniSettingsOpen] = useState(false);
 const [liveEffort, setLiveEffort] = useState<LiveEffort>('normal');
+  const liveRule = LIVE_ADJUSTMENTS[liveEffort];
+const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
 const baseLoad = useRef<Record<number, number>>({});
 const baseReps = useRef<Record<number, number>>({});
@@ -249,8 +249,8 @@ const advanceToPending = () => {
     setSkipped(current => current.filter(i => i !== index));
   };
   const beginRest = () => {
-    if (ex.liveRestSeconds <= 0) { prepareNext(); return; }
-    setPhase('rest'); setCountdown(ex.liveRestSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
+    if (liveRestSeconds <= 0) { prepareNext(); return; }
+    setPhase('rest'); setCountdown(liveRestSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
   };
   const confirmAndRest = () => { recordCurrentSet(); if (ex.restSeconds <= 0) playTrainoAudioCue('series-complete'); beginRest(); };
   const finishTimerEarly = () => { setCountdown(0, false); setPhase('confirm'); scrollTop(); };
