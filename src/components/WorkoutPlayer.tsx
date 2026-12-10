@@ -314,14 +314,14 @@ const advanceToPending = () => {
  <button type="button" className="replace" onClick={() => { setPhase('confirm'); setCountdown(0, false); }}>Finalizar sin cardio adicional</button>
  </div>}
       {phase !== 'rest' && isUnilateral && (   <div className="traino-unilateral-brief">     <strong>↔ UNILATERAL</strong>     <span>Derecha → Izquierda → Registrar</span>     {loadInstruction && <small>{loadInstruction}</small>}   </div> )}
-  <div className="traino-cardio-brief">
-    <strong>Ejercicio unilateral</strong>
-    <span>1. Completa el lado derecho.</span>
-    <span>2. Completa el lado izquierdo.</span>
-    <span>3. Registra la serie después de ambos lados.</span>
-    {loadInstruction && <span>{loadInstruction}</span>}
+{phase !== 'rest' && isUnilateral && (
+  <div className="traino-unilateral-brief">
+    <strong>↔ UNILATERAL</strong>
+    <span>Derecha → Izquierda → Registrar</span>
+    {loadInstruction && <small>{loadInstruction}</small>}
   </div>
 )}
+
  {phase !== 'rest' && ex.cardio && <div className="traino-cardio-brief">
         <strong>{ex.cardio.machine} · {ex.cardio.program}</strong>
         {ex.cardio.speedKph != null && <span>Velocidad: {ex.cardio.speedKph} km/h</span>}
