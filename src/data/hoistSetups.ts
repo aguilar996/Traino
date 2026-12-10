@@ -12,129 +12,127 @@ export interface HoistSetup {
   preparation: string[];
 }
 
+// HOIST V4 Press Arm / V4 Elite: conservamos los IDs existentes.
+// Fuente de referencia: póster de ejercicios V4 y manual V4 Press Arm.
+// El póster no especifica números de posición ni orientación exacta del asiento.
 export const hoistSetups: HoistSetup[] = [
   {
     exerciseId: 'hoist-chest-press',
     station: 'press-arms',
-    attachment: 'Brazos V4',
+    attachment: 'Empuñaduras rígidas del brazo V4',
     preparation: [
-      'Configura los brazos para press de pecho.',
-      'Ajusta el asiento para que las empuñaduras queden a una altura cómoda respecto al pecho.',
-      'Apoya la espalda y comprueba el recorrido antes de seleccionar la carga.'
+      'Ajusta el brazo V4 a una posición de press vertical compatible con el recorrido.',
+      'Ajusta el respaldo para mantener la espalda apoyada y las empuñaduras a una altura cómoda del pecho.',
+      'Sujeta las empuñaduras rígidas del brazo de press; no necesitas las correas para esta variante.',
+      'Comprueba el recorrido con carga mínima antes de comenzar.'
     ]
   },
-
   {
     exerciseId: 'hoist-incline-press',
     station: 'press-arms',
-    attachment: 'Brazos V4',
+    attachment: 'Empuñaduras articuladas del brazo V4',
     preparation: [
-      'Configura los brazos para press inclinado.',
-      'Ajusta el respaldo y la posición inicial.',
-      'Comprueba que el recorrido diagonal sea cómodo antes de seleccionar la carga.'
+      'Ajusta el brazo V4 y el respaldo para el press inclinado.',
+      'Utiliza las empuñaduras articuladas indicadas para Incline Press en el póster HOIST.',
+      'Comprueba que el movimiento diagonal resulte cómodo y que ambos lados tengan recorrido libre.',
+      'Empieza con carga ligera y no fuerces la posición de los hombros.'
     ]
   },
-
   {
     exerciseId: 'hoist-pec-fly',
     station: 'press-arms',
-    attachment: 'Brazos V4',
+    attachment: 'Dos correas con asas del V4',
     preparation: [
-      'Configura los brazos para apertura de pecho.',
-      'Ajusta el asiento y la posición inicial.',
-      'Comprueba el recorrido sin llevar los hombros excesivamente hacia atrás.'
+      'Ajusta el brazo V4 y el respaldo para Pectoral Fly.',
+      'Utiliza las dos correas con asas indicadas por HOIST, conectadas a los puntos de ejercicio correspondientes.',
+      'No confundas este movimiento con un press usando las empuñaduras rígidas.',
+      'Comprueba el recorrido de apertura y cierre con carga mínima, sin forzar los hombros.'
     ]
   },
-
   {
     exerciseId: 'hoist-row',
-    station: 'mid-pulley',
-    attachment: 'Empuñaduras ajustables',
+    station: 'press-arms',
+    attachment: 'Empuñaduras rígidas del brazo V4 (Seated Midrow)',
     preparation: [
-      'Conecta las empuñaduras a la polea media.',
-      'Ajusta el asiento y la longitud de las correas.',
-      'Comprueba que el cable tenga recorrido libre antes de seleccionar la carga.'
+      'El póster HOIST describe Seated Midrow utilizando los agarres del brazo V4.',
+      'Ajusta el brazo V4 y el respaldo para la posición de remo sentado.',
+      'Comprueba el recorrido con carga mínima y mantén el torso estable.',
+      'Este ejercicio continúa excluido globalmente en Traino hasta validar su compatibilidad física en tu gimnasio.'
     ]
   },
-
-{
-  exerciseId: 'hoist-rear-delt',
-  station: 'press-arms',
-  attachment: 'Dos correas con asas',
-  preparation: [
-    'Ajusta los brazos V4 para el ejercicio Seated Rear Delt.',
-    'Ajusta los rodillos multifunción para estabilizar la posición.',
-    'Utiliza las dos correas con asas indicadas por HOIST para este movimiento.',
-    'No utilices los soportes de almacenamiento de correas como puntos de resistencia.',
-    'Antes de comenzar, verifica la posición del asiento y que ambos lados tengan recorrido libre.',
-    'Realiza una prueba con resistencia mínima y sin forzar los hombros.'
-  ]
-}
-
+  {
+    exerciseId: 'hoist-rear-delt',
+    station: 'press-arms',
+    attachment: 'Dos correas con asas del V4',
+    preparation: [
+      'Selecciona la configuración Seated Rear Delt del brazo V4, no la de Reverse Pec Deck de otra máquina.',
+      'Ajusta los rodillos multifunción para estabilizar la posición, como indica el póster HOIST.',
+      'Sujeta ambas correas con asas conectadas a los puntos de ejercicio previstos para el V4.',
+      'No utilices las empuñaduras rígidas como sustituto automático de las correas.',
+      'La orientación exacta del asiento y los números de ajuste no están especificados en el material revisado: confirma la posición con el diagrama del ejercicio antes de cargar.',
+      'Comprueba con carga mínima que ambos brazos se muevan sin obstáculos y sin forzar los hombros.'
+    ]
+  },
   {
     exerciseId: 'hoist-lat-pulldown',
     station: 'high-pulley',
-    attachment: 'Barra larga',
+    attachment: 'Barra larga de jalón',
     preparation: [
-      'Conecta la barra larga a la polea alta.',
-      'Ajusta el asiento y comprueba el mosquetón.',
-      'Selecciona la carga y verifica que la barra tenga recorrido libre.'
+      'Ajusta el brazo V4 según la configuración Lat Pulldown del fabricante.',
+      'Sujeta la barra larga de jalón y verifica que el mecanismo y los puntos de conexión estén asegurados.',
+      'Ajusta el asiento y comprueba que el recorrido hacia el pecho quede libre.',
+      'Empieza con una carga ligera y evita tirar detrás de la cabeza.'
     ]
   },
-
   {
     exerciseId: 'hoist-biceps-curl',
     station: 'low-pulley',
-    attachment: 'Barra metálica mediana giratoria',
+    attachment: 'Barra de curl de polea baja',
     preparation: [
-      'Conecta la barra metálica a la polea baja.',
-      'Comprueba que el mosquetón esté completamente cerrado.',
-      'Selecciona la carga y verifica el recorrido antes de comenzar.'
+      'Conecta la barra de curl a la polea baja correspondiente.',
+      'Verifica que el mosquetón esté cerrado y que el cable tenga recorrido libre.',
+      'Mantén los codos estables y comienza con carga ligera.'
     ]
   },
-
   {
     exerciseId: 'hoist-triceps',
     station: 'high-pulley',
     attachment: 'Barra metálica mediana giratoria',
     preparation: [
-      'Conecta la barra metálica a la polea alta.',
-      'Comprueba que el mosquetón esté completamente cerrado.',
-      'Selecciona la carga y comprueba el recorrido manteniendo los codos cerca del cuerpo.'
+      'Conecta la barra metálica a la polea alta para la variante Triceps Pushdown.',
+      'Comprueba que el mosquetón esté cerrado y que la barra tenga recorrido libre.',
+      'Mantén los codos cerca del cuerpo y comienza con carga ligera.',
+      'No confundir con Seated Triceps Extension, que utiliza dos correas desde la polea media.'
     ]
   },
-
-
   {
     exerciseId: 'hoist-seated-leg-extension',
     station: 'leg-module',
     attachment: 'Rodillos del módulo de piernas',
     preparation: [
-      'Selecciona la posición de extensión sentado.',
-      'Ajusta los rodillos y el asiento.',
-      'Bloquea completamente el pasador amarillo.'
+      'Selecciona la posición de extensión de piernas sentado.',
+      'Ajusta el asiento y los rodillos autoalineables a la longitud de tus piernas.',
+      'Bloquea completamente el pasador amarillo y comprueba el recorrido antes de cargar.'
     ]
   },
-
   {
     exerciseId: 'hoist-seated-leg-curl',
     station: 'leg-module',
     attachment: 'Rodillos del módulo de piernas',
     preparation: [
-      'Selecciona la posición de flexión sentado.',
-      'Ajusta los rodillos y el asiento.',
-      'Bloquea completamente el pasador amarillo.'
+      'Selecciona la posición de curl femoral sentado.',
+      'Ajusta el asiento y los rodillos autoalineables a la longitud de tus piernas.',
+      'Bloquea completamente el pasador amarillo y comprueba el recorrido antes de cargar.'
     ]
   },
-
   {
     exerciseId: 'hoist-standing-leg-curl',
     station: 'leg-module',
     attachment: 'Rodillo posterior',
     preparation: [
-      'Ajusta el rodillo detrás de la parte inferior de la pierna.',
-      'Bloquea completamente el pasador amarillo.',
-      'Comprueba una pierna a la vez que el recorrido sea cómodo antes de seleccionar la carga.'
+      'Esta variante de pie requiere validación específica; la ficha V4 Elite confirma el curl sentado, no el de pie.',
+      'No improvises la posición del módulo ni del rodillo para hacerla de pie.',
+      'Mantén este ejercicio desactivado hasta confirmar una configuración documentada y compatible.'
     ]
   }
 ];
