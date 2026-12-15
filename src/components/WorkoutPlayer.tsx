@@ -116,6 +116,7 @@ const dumbbellCount =
   ex?.id === 'bulgarian-split-squat' ? 2 :
   ex?.id === 'db-reverse-lunge' ? 2 :
   ex?.id === 'box-step-up' ? 2 :
+  ex?.id === 'db-standing-calf-raise' ? 2 :
   ex?.id === 'kb-shoulder-press' ? 0 :
   null;
 
