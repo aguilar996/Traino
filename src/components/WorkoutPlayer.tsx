@@ -452,15 +452,18 @@ const advanceToPending = () => {
       </>}
 
       {phase !== 'rest' && <div style={{ marginTop: 14 }}>
-        <details key={`visual-${ex.id}`} style={detailsStyle}>
-          <summary style={summaryStyle}>▶ Demostración visual</summary>
-          <div style={{ marginTop: 10 }}><ExerciseVisual query={ex.exerciseDbQuery} fallback={ex.nameEs} mode={ex.mode}/></div>
-        </details>
-        <details key={`technique-${ex.id}`} style={detailsStyle}>
-          <summary style={summaryStyle}>Técnica e instrucciones</summary>
-          <ul className="cues">{ex.coaching.map((cue, i) => <li key={i}>{cue}</li>)}</ul>
-          {ex.equipment.includes('plyobox') && <p>Empieza con 16&quot;. No aumentes altura y carga al mismo tiempo.</p>}
-        </details>
+      {ex.mode !== 'cardio' && (
+  <details key={`visual-${ex.id}`} style={detailsStyle}>
+    <summary style={summaryStyle}>▶ Demostración visual</summary>
+    <div style={{ marginTop: 10 }}>
+      <ExerciseVisual
+        query={ex.exerciseDbQuery}
+        fallback={ex.nameEs}
+        mode={ex.mode}
+      />
+    </div>
+  </details>
+)}
         {ex.equipment.includes('hoist') && <details key={`hoist-${ex.id}`} style={detailsStyle}>
           <summary style={summaryStyle}>Preparación HOIST V4</summary>
           {hoistSetup ? <div className="machine-settings" style={{ marginTop: 10 }}>
