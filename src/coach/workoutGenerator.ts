@@ -145,6 +145,11 @@ function pickBestStructural(
     )[0];
 }
 
+function plannedDirectSets(muscle: MuscleGroup, selected: CatalogExercise[]): number {
+  return selected.reduce((total, exercise) =>
+    total + (exercise.primaryMuscles.includes(muscle) ? 2 : 0), 0);
+}
+
 function pickDirectAccessory(
   recentWork: ReturnType<typeof getRecentMuscleWork>, selected: CatalogExercise[],
   plan: MainPlan = 'A', history: WorkoutHistoryEntry[] = getHistory(), lowRecovery = false
@@ -152,10 +157,17 @@ function pickDirectAccessory(
   return candidates(selected)
     .filter(exercise => !exercise.compound && exercise.mode === 'reps' &&
       exercise.primaryMuscles.some(muscle => trackedMuscles.includes(muscle)))
-    .map(exercise => ({
-      exercise,
-      priority: scoreExercise(exercise, selected, plan, recentWork, history, lowRecovery, true)
-    }))
+    .map(exercise => {
+      const projectedPenalty = exercise.primaryMuscles.reduce((total, muscle) => {
+        const alreadyPlanned = plannedDirectSets(muscle, selected);
+        // Once this plan already gives a lagging muscle ~2 direct sets, prefer another gap.
+        return total + (alreadyPlanned >= 2 ? 45 : 0) + (alreadyPlanned >= 4 ? 30 : 0);
+      }, 0);
+      return {
+        exercise,
+        priority: scoreExercise(exercise, selected, plan, recentWork, history, lowRecovery, true) - projectedPenalty
+      };
+    })
     .filter(item => item.priority > 0)
     .sort((a, b) => b.priority - a.priority || a.exercise.id.localeCompare(b.exercise.id))[0]?.exercise;
 }
