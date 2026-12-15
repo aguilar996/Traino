@@ -417,6 +417,7 @@ const advanceToPending = () => {
         <strong>{ex.cardio.machine} · {ex.cardio.program}</strong>
         {ex.cardio.speedKph != null && <span>Velocidad: {ex.cardio.speedKph} km/h</span>}
         {ex.cardio.inclinePercent != null && <span>Inclinación: {ex.cardio.inclinePercent}%</span>}
+   {ex.cardio.crossRamp != null && <span>CrossRamp: {ex.cardio.crossRamp}</span>}
         {ex.cardio.resistance != null && <span>Resistencia: {ex.cardio.resistance}</span>}
       </div>}
       {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
@@ -474,6 +475,11 @@ const advanceToPending = () => {
             <span>Modo <b>{ex.cardio.program}</b></span>
             {ex.cardio.speedKph !== undefined && <span>Velocidad <b>{ex.cardio.speedKph} km/h</b></span>}
             {ex.cardio.inclinePercent !== undefined && <span>Inclinación <b>{ex.cardio.inclinePercent}%</b></span>}
+            {ex.cardio.crossRamp !== undefined && (
+  <span>
+    CrossRamp <b>{ex.cardio.crossRamp}</b>
+  </span>
+)}
             {ex.cardio.resistance !== undefined && <span>Resistencia <b>{ex.cardio.resistance}</b></span>}
           </div>
         </details>}
