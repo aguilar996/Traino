@@ -11,117 +11,239 @@ import { getRecoveryAdvice } from './recoveryEngine';
 import { getHistory } from '../storage/history';
 import { getRecentMuscleWork, getEffectiveSets } from './muscleWork';
 
-const requirements: Record<Exclude<PlanId, 'OPTIONAL'>, MovementPattern[]> = {
-  A: ['squat', 'horizontal-push', 'horizontal-pull', 'hinge', 'core-anti-extension'],
-  B: ['lunge', 'vertical-pull', 'vertical-push', 'horizontal-pull', 'core-anti-extension'],
-  C: ['step', 'horizontal-push', 'horizontal-pull', 'hinge', 'core-flexion']
+type MainPlan = Exclude<PlanId, 'OPTIONAL'>;
+type Role = 'lower' | 'push' | 'pull' | 'structural';
+
+const trackedMuscles: MuscleGroup[] = [
+  'chest', 'back', 'shoulders', 'biceps', 'triceps',
+  'quadriceps', 'hamstrings', 'glutes', 'calves', 'core'
+];
+
+// A/B/C are light tie-breakers only. Recent muscle coverage has more influence.
+const labelBias: Record<MainPlan, { movements: MovementPattern[]; equipment: string[] }> = {
+  A: { movements: ['squat', 'horizontal-push'], equipment: ['dumbbells', 'bench'] },
+  B: { movements: ['lunge', 'vertical-pull', 'vertical-push'], equipment: ['hoist', 'dumbbells'] },
+  C: { movements: ['hinge', 'step', 'horizontal-push'], equipment: ['hoist', 'plyobox'] }
 };
-const emphasis: Record<Exclude<PlanId, 'OPTIONAL'>, string[]> = {
-  A: ['dumbbells', 'bench'], B: ['hoist', 'dumbbells'], C: ['hoist', 'plyobox']
-};
+
+const lowerPatterns = new Set<MovementPattern>(['squat', 'hinge', 'lunge', 'step', 'knee-extension', 'knee-flexion']);
+const pushPatterns = new Set<MovementPattern>(['horizontal-push', 'vertical-push']);
+const pullPatterns = new Set<MovementPattern>(['horizontal-pull', 'vertical-pull']);
+
 const strengthHistory = (history: WorkoutHistoryEntry[]) => history
-  .filter(w => Boolean(w.completedAt) && /Full Body [ABC]\b/i.test(w.workoutName))
+  .filter(workout => Boolean(workout.completedAt) && /Full Body [ABC]\b/i.test(workout.workoutName))
   .sort((a, b) => Date.parse(b.completedAt ?? b.startedAt) - Date.parse(a.completedAt ?? a.startedAt));
 
 function recentExposure(id: string, history: WorkoutHistoryEntry[]) {
   const recent = strengthHistory(history).slice(0, 6);
-  const lastIndex = recent.findIndex(w => w.sets.some(s => s.exerciseId === id));
-  const count = recent.filter(w => w.sets.some(s => s.exerciseId === id)).length;
-  return { count, lastIndex };
+  return {
+    count: recent.filter(workout => workout.sets.some(set => set.exerciseId === id)).length,
+    lastIndex: recent.findIndex(workout => workout.sets.some(set => set.exerciseId === id))
+  };
 }
 
-function score(x: CatalogExercise, selected: CatalogExercise[], plan: Exclude<PlanId, 'OPTIONAL'>,
-  recentWork: ReturnType<typeof getRecentMuscleWork>, history: WorkoutHistoryEntry[], lowRecovery: boolean): number {
-  let n = x.hypertrophyScore * 5 + x.fatLossScore * 3 - x.fatigueScore * (lowRecovery ? 5 : 2);
-  if (x.equipment.some(eq => emphasis[plan].includes(eq))) n += 10;
-  n -= equipmentTransitionCost(x, selected) * 5;
-  if (selected.some(s => s.primaryMuscles.some(m => x.primaryMuscles.includes(m)))) n -= 8;
-  for (const muscle of x.primaryMuscles) {
-    if (muscle === 'cardio') continue;
-    const work = recentWork[muscle];
-    if (!work || work.directSets === 0) n += 12;
-    else {
-      const effective = getEffectiveSets(work);
-      n += effective < 4 ? 8 : effective < 8 ? 3 : effective >= 12 ? -8 : 0;
-    }
+function musclePriority(muscle: MuscleGroup, recentWork: ReturnType<typeof getRecentMuscleWork>): number {
+  if (muscle === 'cardio' || muscle === 'forearms') return 0;
+  const work = recentWork[muscle];
+  const direct = work?.directSets ?? 0;
+  const indirect = work?.indirectSets ?? 0;
+  const effective = work ? getEffectiveSets(work) : 0;
+
+  let priority = 0;
+  if (direct === 0) priority += 30;
+  else if (direct < 2) priority += 20;
+  else if (direct < 4) priority += 11;
+  else if (direct >= 8) priority -= 12;
+
+  if (effective < 2) priority += 12;
+  else if (effective < 4) priority += 7;
+  else if (effective >= 8) priority -= 8;
+
+  // Indirect work matters, but never substitutes completely for direct work.
+  priority -= Math.min(6, indirect * 1.5);
+  return priority;
+}
+
+function roleOf(exercise: CatalogExercise): Role | null {
+  if (exercise.compound && lowerPatterns.has(exercise.movement)) return 'lower';
+  if (exercise.compound && pushPatterns.has(exercise.movement)) return 'push';
+  if (exercise.compound && pullPatterns.has(exercise.movement)) return 'pull';
+  if (exercise.compound && exercise.mode !== 'cardio') return 'structural';
+  return null;
+}
+
+function scoreExercise(
+  exercise: CatalogExercise,
+  selected: CatalogExercise[],
+  plan: MainPlan,
+  recentWork: ReturnType<typeof getRecentMuscleWork>,
+  history: WorkoutHistoryEntry[],
+  lowRecovery: boolean,
+  directFocus: boolean
+): number {
+  let score = exercise.hypertrophyScore * 5 + exercise.fatLossScore * 3;
+  score -= exercise.fatigueScore * (lowRecovery ? 6 : 2);
+
+  for (const muscle of exercise.primaryMuscles) {
+    score += musclePriority(muscle, recentWork) * (directFocus ? 1.4 : 1);
   }
-  const exposure = recentExposure(x.id, history);
-  if (exposure.lastIndex === 0) n -= 9;
-  n -= Math.max(0, exposure.count - 2) * 5;
-  // Small continuity bonus preserves measurable progress without locking exercises forever.
-  if (exposure.count === 1 || exposure.count === 2) n += 3;
-  return n;
+  for (const muscle of exercise.secondaryMuscles) {
+    score += musclePriority(muscle, recentWork) * 0.18;
+  }
+
+  // Labels influence close choices, but cannot override a real muscular deficit.
+  if (labelBias[plan].movements.includes(exercise.movement)) score += 4;
+  if (exercise.equipment.some(eq => labelBias[plan].equipment.includes(eq))) score += 2;
+
+  score -= equipmentTransitionCost(exercise, selected) * 3;
+  if (selected.some(item => item.primaryMuscles.some(muscle => exercise.primaryMuscles.includes(muscle)))) score -= 10;
+
+  const exposure = recentExposure(exercise.id, history);
+  if (exposure.lastIndex === 0) score -= 14;
+  if (exposure.lastIndex === 1) score -= 5;
+  score -= Math.max(0, exposure.count - 2) * 5;
+  if (exposure.count === 1 || exposure.count === 2) score += 2;
+
+  return score;
 }
-function pick(pattern: MovementPattern, selected: CatalogExercise[], plan: Exclude<PlanId, 'OPTIONAL'>,
-  recentWork: ReturnType<typeof getRecentMuscleWork>, history: WorkoutHistoryEntry[], lowRecovery: boolean) {
-  return exerciseCatalog.filter(x => x.movement === pattern && isExerciseAllowed(x.id) && !selected.some(s => s.id === x.id))
-    .sort((a, b) => score(b, selected, plan, recentWork, history, lowRecovery) - score(a, selected, plan, recentWork, history, lowRecovery)
-      || a.id.localeCompare(b.id))[0];
+
+function candidates(selected: CatalogExercise[]) {
+  return exerciseCatalog.filter(exercise =>
+    exercise.mode !== 'cardio' &&
+    isExerciseAllowed(exercise.id) &&
+    !selected.some(item => item.id === exercise.id)
+  );
 }
-function pickDirectAccessory(recentWork: ReturnType<typeof getRecentMuscleWork>, selected: CatalogExercise[],
-  lowRecovery = false): CatalogExercise | undefined {
-  const muscles: MuscleGroup[] = ['shoulders', 'biceps', 'triceps', 'calves', 'hamstrings', 'quadriceps', 'chest', 'back', 'core'];
-  return exerciseCatalog.filter(x => !x.compound && x.mode === 'reps' && isExerciseAllowed(x.id)
-    && !selected.some(s => s.id === x.id) && x.primaryMuscles.some(m => muscles.includes(m)))
-    .map(exercise => {
-      let priority = 0;
-      for (const muscle of exercise.primaryMuscles) {
-        if (!muscles.includes(muscle)) continue;
-        const work = recentWork[muscle];
-        if (!work || work.directSets === 0) priority += 20 - (work?.indirectSets ?? 0) * 0.5;
-        else priority += getEffectiveSets(work) < 4 ? 12 : getEffectiveSets(work) < 8 ? 4 : -10;
-      }
-      priority += exercise.hypertrophyScore * 2 - exercise.fatigueScore * (lowRecovery ? 5 : 2);
-      priority -= equipmentTransitionCost(exercise, selected) * 3;
-      return { exercise, priority };
-    }).filter(x => x.priority > 0)
+
+function pickRole(
+  role: Role,
+  selected: CatalogExercise[],
+  plan: MainPlan,
+  recentWork: ReturnType<typeof getRecentMuscleWork>,
+  history: WorkoutHistoryEntry[],
+  lowRecovery: boolean
+) {
+  return candidates(selected)
+    .filter(exercise => roleOf(exercise) === role)
+    .sort((a, b) =>
+      scoreExercise(b, selected, plan, recentWork, history, lowRecovery, false) -
+      scoreExercise(a, selected, plan, recentWork, history, lowRecovery, false) ||
+      a.id.localeCompare(b.id)
+    )[0];
+}
+
+function pickBestStructural(
+  selected: CatalogExercise[], plan: MainPlan,
+  recentWork: ReturnType<typeof getRecentMuscleWork>, history: WorkoutHistoryEntry[], lowRecovery: boolean
+) {
+  return candidates(selected)
+    .filter(exercise => exercise.compound)
+    .sort((a, b) =>
+      scoreExercise(b, selected, plan, recentWork, history, lowRecovery, false) -
+      scoreExercise(a, selected, plan, recentWork, history, lowRecovery, false) ||
+      a.id.localeCompare(b.id)
+    )[0];
+}
+
+function pickDirectAccessory(
+  recentWork: ReturnType<typeof getRecentMuscleWork>, selected: CatalogExercise[],
+  plan: MainPlan = 'A', history: WorkoutHistoryEntry[] = getHistory(), lowRecovery = false
+): CatalogExercise | undefined {
+  return candidates(selected)
+    .filter(exercise => !exercise.compound && exercise.mode === 'reps' &&
+      exercise.primaryMuscles.some(muscle => trackedMuscles.includes(muscle)))
+    .map(exercise => ({
+      exercise,
+      priority: scoreExercise(exercise, selected, plan, recentWork, history, lowRecovery, true)
+    }))
+    .filter(item => item.priority > 0)
     .sort((a, b) => b.priority - a.priority || a.exercise.id.localeCompare(b.exercise.id))[0]?.exercise;
 }
+
 export function getDirectAccessoryDiagnostic() {
-  const recentWork = getRecentMuscleWork(getHistory(), 7);
-  const exercise = pickDirectAccessory(recentWork, []);
-  if (!exercise) return null;
-  return { exercise, muscles: exercise.primaryMuscles.map(muscle => ({
-    muscle, directSets: recentWork[muscle]?.directSets ?? 0,
-    indirectSets: recentWork[muscle]?.indirectSets ?? 0,
-    effectiveSets: recentWork[muscle] ? getEffectiveSets(recentWork[muscle]!) : 0
-  })) };
-}
-export function toWorkoutExercise(x: CatalogExercise, sets: number): Exercise {
-  return { id: x.id, loadType: x.loadType, nameEs: x.nameEs, nameEn: x.nameEn, mode: x.mode,
-    equipment: x.equipment, sets, reps: x.repRange ? `${x.repRange[0]}–${x.repRange[1]}` : undefined,
-    workSeconds: x.workSeconds, restSeconds: x.restSeconds, weightSuggestion: x.weightSuggestion,
-    coaching: x.coaching, exerciseDbQuery: x.visualFile, alternatives: [] };
-}
-export function generateStrengthBlock(plan: Exclude<PlanId, 'OPTIONAL'>, duration: WorkoutDuration): Exercise[] {
   const history = getHistory();
   const recentWork = getRecentMuscleWork(history, 7);
-  const advice = getRecoveryAdvice(getRecoveryEntries());
+  const exercise = pickDirectAccessory(recentWork, [], 'A', history);
+  if (!exercise) return null;
+  return {
+    exercise,
+    muscles: exercise.primaryMuscles.map(muscle => ({
+      muscle,
+      directSets: recentWork[muscle]?.directSets ?? 0,
+      indirectSets: recentWork[muscle]?.indirectSets ?? 0,
+      effectiveSets: recentWork[muscle] ? getEffectiveSets(recentWork[muscle]!) : 0
+    }))
+  };
+}
+
+export function toWorkoutExercise(exercise: CatalogExercise, sets: number): Exercise {
+  return {
+    id: exercise.id, loadType: exercise.loadType, nameEs: exercise.nameEs, nameEn: exercise.nameEn,
+    mode: exercise.mode, equipment: exercise.equipment, sets,
+    reps: exercise.repRange ? `${exercise.repRange[0]}–${exercise.repRange[1]}` : undefined,
+    workSeconds: exercise.workSeconds, restSeconds: exercise.restSeconds,
+    weightSuggestion: exercise.weightSuggestion, coaching: exercise.coaching,
+    exerciseDbQuery: exercise.visualFile, alternatives: []
+  };
+}
+
+export function generateStrengthBlock(plan: MainPlan, duration: WorkoutDuration): Exercise[] {
+  const history = getHistory();
+  const recentWork = getRecentMuscleWork(history, 7);
+  const recovery = getRecoveryAdvice(getRecoveryEntries());
   const decision = getAdaptivePlanDecision();
-  const lowRecovery = advice.score < 0;
+  const lowRecovery = recovery.score < 0;
   const selected: CatalogExercise[] = [];
-  for (const pattern of requirements[plan]) {
-    const exercise = pick(pattern, selected, plan, recentWork, history, lowRecovery);
+
+  // Hard guardrails: every session includes lower body, one push and one pull.
+  for (const role of ['lower', 'push', 'pull'] as const) {
+    const exercise = pickRole(role, selected, plan, recentWork, history, lowRecovery);
     if (exercise) selected.push(exercise);
   }
-  const normalSets = duration === 45 ? 3 : 2;
-  const finalSets = decision?.decision === 'accepted' ? Math.max(1, Math.round(normalSets * advice.volumeFactor)) : normalSets;
-  const exercises = selected.map(x => toWorkoutExercise(x, finalSets));
-  if (duration === 45 && !lowRecovery) {
-    const accessory = pickDirectAccessory(recentWork, selected);
-    if (accessory) exercises.push(toWorkoutExercise(accessory, 2));
+
+  // 45-minute sessions receive one additional compound selected by current need.
+  if (duration === 45) {
+    const structural = pickBestStructural(selected, plan, recentWork, history, lowRecovery);
+    if (structural) selected.push(structural);
   }
-  return exercises;
+
+  // Corrective work is central, not leftover: 2 slots at 30 min, 3 slots at 45 min.
+  const accessorySlots = duration === 45 ? 3 : 2;
+  if (!lowRecovery) {
+    for (let slot = 0; slot < accessorySlots; slot++) {
+      const accessory = pickDirectAccessory(recentWork, selected, plan, history, lowRecovery);
+      if (!accessory) break;
+      selected.push(accessory);
+    }
+  } else {
+    // Low recovery still gets one low-fatigue correction if available.
+    const accessory = pickDirectAccessory(recentWork, selected, plan, history, true);
+    if (accessory && accessory.fatigueScore <= 2) selected.push(accessory);
+  }
+
+  const normalSets = duration === 45 ? 3 : 2;
+  const compoundSets = decision?.decision === 'accepted'
+    ? Math.max(1, Math.round(normalSets * recovery.volumeFactor))
+    : normalSets;
+  const accessorySets = decision?.decision === 'accepted'
+    ? Math.max(1, Math.round(2 * recovery.volumeFactor))
+    : 2;
+
+  return selected.map(exercise => toWorkoutExercise(exercise, exercise.compound ? compoundSets : accessorySets));
 }
-export function getCoachPlanExplanation(plan: Exclude<PlanId, 'OPTIONAL'>): string[] {
+
+export function getCoachPlanExplanation(plan: MainPlan): string[] {
   const work = getRecentMuscleWork(getHistory(), 7);
-  const advice = getRecoveryAdvice(getRecoveryEntries());
-  const muscles: MuscleGroup[] = ['chest', 'back', 'shoulders', 'quadriceps', 'hamstrings', 'glutes', 'core', 'biceps', 'triceps', 'calves'];
-  const gaps = muscles.filter(m => (work[m]?.directSets ?? 0) === 0);
+  const recovery = getRecoveryAdvice(getRecoveryEntries());
+  const gaps = trackedMuscles
+    .filter(muscle => (work[muscle]?.directSets ?? 0) === 0)
+    .sort((a, b) => musclePriority(b, work) - musclePriority(a, work));
   return [
-    `Plan ${plan}: patrones complementarios de fuerza para una cobertura corporal equilibrada.`,
-    gaps.length ? `Sin trabajo directo registrado en 7 días: ${gaps.slice(0, 4).join(', ')}.` : 'Hay trabajo directo registrado en los principales grupos musculares.',
-    advice.message,
-    'La selección equilibra continuidad para progresar y variedad entre sesiones.'
+    `Plan ${plan}: etiqueta de rotación; la selección real prioriza tu cobertura muscular reciente.`,
+    gaps.length
+      ? `Prioridades sin trabajo directo en 7 días: ${gaps.slice(0, 5).join(', ')}.`
+      : 'Hay trabajo directo registrado en los principales grupos musculares.',
+    recovery.message,
+    'La sesión conserva tren inferior, empuje y tirón, y utiliza los demás espacios para corregir déficits.'
   ];
 }
