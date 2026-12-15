@@ -21,7 +21,8 @@ import { LIVE_ADJUSTMENTS, adaptReps, adaptRest, type LiveEffort } from '../coac
 
 interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
-const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+type ExerciseDraft = { weightValue: number; weightUnit: 'lb' | 'kg'; reps: number; boxHeightIn: number }; 
+const fmt = (seconds: number) => { const safe = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0)); return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`; };
 const equipmentNames: Record<string, string> = {
   dumbbells: 'Mancuernas', bench: 'Banco ajustable', bodyweight: 'Peso corporal',
   treadmill: 'Caminadora Precor', elliptical: 'Elíptica Precor', hoist: 'HOIST V4',
@@ -94,7 +95,22 @@ const [miniSettingsOpen, setMiniSettingsOpen] = useState(false);
 const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
 const baseLoad = useRef<Record<number, number>>({});
-const baseReps = useRef<Record<number, number>>({});
+  const baseReps = useRef<Record<number, number>>({});
+  const drafts = useRef<Record<string, ExerciseDraft>>({});
+  const latestDraft = useRef<Record<number, ExerciseDraft>>({});
+  const currentPosition = useRef({ index: 0, setNo: 1 });
+  const currentValues = useRef<ExerciseDraft>({ weightValue: 20, weightUnit: 'lb', reps: 10, boxHeightIn: 16 });
+  const lastAppliedEffort = useRef<LiveEffort>('normal');
+  currentValues.current = { weightValue, weightUnit, reps, boxHeightIn };
+  const draftKey = (i: number, n: number) => `${i}:${n}`;
+  const rememberDraft = () => {
+    const { index: i, setNo: n } = currentPosition.current;
+    drafts.current[draftKey(i, n)] = { ...currentValues.current };
+    latestDraft.current[i] = { ...currentValues.current };
+  };
+  const goToExercise = (i: number) => { rememberDraft(); currentPosition.current = { index: i, setNo: 1 }; setIndex(i); };
+  const goToSet = (n: number) => { rememberDraft(); currentPosition.current = { index, setNo: n }; setSetNo(n); };
+
 const dumbbellCount =
   ex?.id === 'db-row' ? 1 :
   ex?.id === 'bulgarian-split-squat' ? 2 :
@@ -141,17 +157,20 @@ const loadInstruction =
     playTrainoAudioCue(`countdown-${seconds}` as 'countdown-1' | 'countdown-2' | 'countdown-3');
   }, [seconds, phase, paused, index, setNo]);
   useEffect(() => {
-  if (!ex || (phase !== 'ready' && phase !== 'rest')) return;
-  const originalReps = baseReps.current[index] ?? (parseInt(ex.reps ?? '10', 10) || 10);
-  setReps(adaptReps(originalReps, liveEffort));
-  if (ex.loadType === 'external' || ex.loadType === 'machine') {
-    const originalLoad = baseLoad.current[index];
-    if (originalLoad !== undefined) {
-      const available = closestAvailableLoad(ex, originalLoad * liveRule.loadFactor);
-      setWeightValue(available?.value ?? originalLoad);
+    if (lastAppliedEffort.current === liveEffort || !ex) return;
+    lastAppliedEffort.current = liveEffort;
+    // Explicit Apply is the only operation that overrides a manual draft.
+    const baseline = baseLoad.current[index];
+    if (baseline !== undefined && (ex.loadType === 'external' || ex.loadType === 'machine')) {
+      const available = closestAvailableLoad(ex, baseline * LIVE_ADJUSTMENTS[liveEffort].loadFactor);
+      setWeightValue(available?.value ?? baseline);
     }
-  }
-}, [liveEffort, index, ex?.id, phase]);
+    const original = baseReps.current[index] ?? (parseInt(ex.reps ?? '10', 10) || 10);
+    setReps(adaptReps(original, liveEffort));
+    const key = draftKey(index, setNo);
+    delete drafts.current[key];
+    delete latestDraft.current[index];
+  }, [liveEffort]);
   // Announce each new exercise, including strength exercises without a Start button.
   useEffect(() => {
     if (lastAnnouncedIndex.current === index) return;
@@ -193,7 +212,7 @@ const advanceToPending = () => {
   }
 
   setPhase('ready');
-  setIndex(next);
+  goToExercise(next);
   scrollTop();
 };
  const prepareNext = () => {
@@ -210,7 +229,7 @@ const advanceToPending = () => {
   }
 
   if (setNo < ex.sets) {
-    setSetNo(current => current + 1);
+    goToSet(setNo + 1);
     setCountdown(ex.workSeconds ?? 0, false);
     scrollTop();
     return;
@@ -231,7 +250,9 @@ const advanceToPending = () => {
 
   useEffect(() => {
     if (!ex) return;
-    setSetNo(Math.min(ex.sets, (completed[index]?.length ?? 0) + 1)); setPhase('ready');
+    const nextSet = Math.min(ex.sets, (completed[index]?.length ?? 0) + 1);
+    currentPosition.current = { index, setNo: nextSet };
+    setSetNo(nextSet); setPhase('ready');
  const isFinisher = ex.id.endsWith('-finisher');
  const finisherDecision = isFinisher && startedAt.current !== null
    ? calculateFinisherDuration(targetDuration, (Date.now() - startedAt.current) / 1000)
@@ -239,7 +260,7 @@ const advanceToPending = () => {
  setIsAdaptiveFinisher(Boolean(finisherDecision));
  setFinisherNotice(Boolean(finisherDecision && finisherDecision.seconds < 60));
  setCountdown(finisherDecision ? finisherDecision.seconds : ex.workSeconds ?? 0, false); scrollTop();
-    setReps(parseInt(ex.reps ?? '10', 10) || 10);
+    // Draft values are restored below; do not reset reps here.
     const advice = getProgressionAdvice(getLastSets(ex.id), ex);
     const suggested = advice?.recommendedWeight ?? Number(ex.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20);
     const decision = getAdaptivePlanDecision();
@@ -250,29 +271,44 @@ const advanceToPending = () => {
     }
   const originalReps = parseInt(ex.reps ?? '10', 10) || 10;
 
-baseLoad.current[index] = adjusted;
-baseReps.current[index] = originalReps;
-
-const adaptedLoad = closestAvailableLoad(
-  ex,
-  adjusted * LIVE_ADJUSTMENTS[liveEffort].loadFactor
-);
-
-setWeightValue(adaptedLoad?.value ?? adjusted);
-setReps(adaptReps(originalReps, liveEffort));
-    setWeightUnit(ex.equipment.includes('hoist') ? 'kg' : 'lb');
+  if (baseLoad.current[index] === undefined) baseLoad.current[index] = adjusted;
+  if (baseReps.current[index] === undefined) baseReps.current[index] = originalReps;
+  const unit: 'lb' | 'kg' = ex.equipment.includes('hoist') ? 'kg' : 'lb';
+  const previous = drafts.current[draftKey(index, nextSet)] ?? latestDraft.current[index];
+  const baseline = baseLoad.current[index];
+  const adapted = closestAvailableLoad(ex, baseline * LIVE_ADJUSTMENTS[liveEffort].loadFactor);
+  const initial: ExerciseDraft = previous ?? {
+    weightValue: adapted?.value ?? baseline,
+    weightUnit: unit,
+    reps: adaptReps(baseReps.current[index], liveEffort),
+    boxHeightIn: 16
+  };
+  setWeightValue(initial.weightValue);
+  setWeightUnit(initial.weightUnit);
+  setReps(initial.reps);
+  setBoxHeightIn(initial.boxHeightIn);
     setReplaceOpen(false); setReplaceReason(null);
   }, [index, sessionExercises]);
 
+  useEffect(() => {
+    if (!ex) return;
+    const saved = drafts.current[draftKey(index, setNo)] ?? latestDraft.current[index];
+    if (saved) {
+      setWeightValue(saved.weightValue); setWeightUnit(saved.weightUnit);
+      setReps(saved.reps); setBoxHeightIn(saved.boxHeightIn);
+    }
+    currentPosition.current = { index, setNo };
+  }, [setNo]);
   const ensureWorkout = () => { if (!workoutId.current) { workoutId.current = startWorkout(workoutName); startedAt.current = Date.now(); } return workoutId.current; };
   const start = () => { ensureWorkout(); if (seconds <= 0) { setPhase('confirm'); return; } void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(seconds, true); scrollTop(); };
   const goBack = () => {
     if (index === 0 && setNo === 1) { setPaused(true); onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
-    if (setNo > 1) { setSetNo(s => s - 1); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
-    if (index > 0) { const previous = sessionExercises[index - 1]; setIndex(i => i - 1); setSetNo(previous.sets); setPhase('ready'); setCountdown(previous.workSeconds ?? 0, false); scrollTop(); }
+    if (setNo > 1) { goToSet(setNo - 1); setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
+    if (index > 0) { const previous = sessionExercises[index - 1]; goToExercise(index - 1); currentPosition.current = { index: index - 1, setNo: previous.sets }; setSetNo(previous.sets); setPhase('ready'); setCountdown(previous.workSeconds ?? 0, false); scrollTop(); }
   };
   const recordCurrentSet = () => {
+    rememberDraft();
     recordSet(ensureWorkout(), {
       exerciseId: ex.id, exerciseName: ex.nameEs, setNumber: setNo,
       reps: ex.mode === 'reps' ? reps : undefined,
@@ -281,6 +317,7 @@ setReps(adaptReps(originalReps, liveEffort));
       weightUnit: usesLoad ? weightUnit : undefined,
       completedAt: new Date().toISOString()
     });
+    latestDraft.current[index] = { ...currentValues.current };
     setCompleted(current => ({ ...current, [index]: [...new Set([...(current[index] ?? []), setNo])] }));
     setSkipped(current => current.filter(i => i !== index));
   };
@@ -303,7 +340,7 @@ setReps(adaptReps(originalReps, liveEffort));
   };
   const revisit = (i: number) => {
     setSkipped(current => current.filter(x => x !== i));
-    setIndex(i); setPhase('ready');
+    goToExercise(i); setPhase('ready');
     setSetNo(Math.min(sessionExercises[i].sets, countDone(i) + 1));
     scrollTop();
   };
@@ -322,7 +359,11 @@ setReps(adaptReps(originalReps, liveEffort));
       const machine = item.equipment.find(eq => eq in machines) as keyof typeof machines | undefined;
       if (machine) replacement.cardio = { machine: machines[machine], program: 'MANUAL' };
     }
-    setSessionExercises(current => current.map((old, i) => i === index ? replacement : old));
+    rememberDraft();
+  delete latestDraft.current[index];
+  Object.keys(drafts.current).filter(k => k.startsWith(`${index}:`)).forEach(k => delete drafts.current[k]);
+  delete baseLoad.current[index]; delete baseReps.current[index];
+  setSessionExercises(current => current.map((old, i) => i === index ? replacement : old));
     setPhase('ready'); setCountdown(replacement.workSeconds ?? 0, false);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10);
     setReplaceOpen(false); setReplaceReason(null);
@@ -475,7 +516,7 @@ setReps(adaptReps(originalReps, liveEffort));
         {phase === 'rest' && <div className="controls">
           <button type="button" className="round" onClick={toggleTimer} aria-label={paused ? 'Reanudar descanso' : 'Pausar descanso'}>{paused ? <Play/> : <Pause/>}</button>
           <button type="button" className="round fast-forward" onClick={prepareNext} aria-label="Saltar descanso"><SkipForward/></button>
-          <button type="button" className="round small" onClick={() => resetTimer(ex.restSeconds)} aria-label="Reiniciar descanso"><RotateCcw/></button>
+          <button type="button" className="round small" onClick={() => resetTimer(liveRestSeconds)} aria-label="Reiniciar descanso"><RotateCcw/></button>
         </div>}
       </div>
 
