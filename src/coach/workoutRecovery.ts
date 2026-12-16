@@ -3,6 +3,12 @@ import { getStorageKey } from '../storage/sessionMode';
 
 const KEY = 'traino-active-workout-v1';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export interface CardioDraft {
+  speedKph?: number;
+  inclinePercent?: number;
+  crossRamp?: number;
+  resistance?: number;
+}
 export interface WorkoutCheckpoint {
   schema: 1;
   savedAt: number;
@@ -15,6 +21,8 @@ export interface WorkoutCheckpoint {
   completed: Record<number, number[]>;
   skipped: number[];
   drafts: Record<string, { weightValue: number; weightUnit: 'lb' | 'kg'; reps: number; boxHeightIn: number }>;
+  cardioDrafts?: Record<string, CardioDraft>;
+  cardioBlockSeconds?: number;
   liveEffort: 'strong' | 'normal' | 'tired' | 'exhausted';
   phase: 'ready' | 'work' | 'rest' | 'confirm';
   seconds: number;
@@ -25,7 +33,7 @@ export interface WorkoutCheckpoint {
 function key(): string { return getStorageKey(KEY); }
 export function saveWorkoutCheckpoint(checkpoint: Omit<WorkoutCheckpoint, 'schema' | 'savedAt'>): void {
   try { localStorage.setItem(key(), JSON.stringify({ ...checkpoint, schema: 1, savedAt: Date.now() })); }
-  catch { /* Storage can be unavailable or full. Never interrupt a set. */ }
+  catch { /* never interrupt a workout */ }
 }
 export function readWorkoutCheckpoint(): WorkoutCheckpoint | null {
   try {
@@ -42,6 +50,8 @@ export function readWorkoutCheckpoint(): WorkoutCheckpoint | null {
     if (!c.completed || typeof c.completed !== 'object' || !Array.isArray(c.skipped) || !c.drafts || typeof c.drafts !== 'object') return null;
     if (!['ready', 'work', 'rest', 'confirm'].includes(c.phase ?? '')) return null;
     if (!Number.isFinite(c.seconds) || c.seconds! < 0 || !['strong','normal','tired','exhausted'].includes(c.liveEffort ?? '')) return null;
+    if (c.cardioDrafts !== undefined && (!c.cardioDrafts || typeof c.cardioDrafts !== 'object' || Array.isArray(c.cardioDrafts))) return null;
+    if (c.cardioBlockSeconds !== undefined && (!Number.isFinite(c.cardioBlockSeconds) || c.cardioBlockSeconds < 0)) return null;
     return c as WorkoutCheckpoint;
   } catch { return null; }
 }
