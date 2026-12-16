@@ -1,4 +1,4 @@
-import { saveWorkoutCheckpoint, clearWorkoutCheckpoint, type WorkoutCheckpoint } from '../coach/workoutRecovery';
+import { saveWorkoutCheckpoint, clearWorkoutCheckpoint, type WorkoutCheckpoint, type CardioDraft } from '../coach/workoutRecovery';
 import { calculateFinisherDuration } from '../coach/durationEngine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FastForward, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
@@ -7,7 +7,7 @@ import type { CatalogExercise } from '../types/catalog';
 import { ExerciseVisual } from './ExerciseVisual';
 import { getHoistSetup } from '../data/hoistSetups';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
-import { completeWorkout, getLastSets, recordSet, startWorkout } from '../storage/history';
+import { completeWorkout, getLastSets, recordSet, recordCardio, startWorkout } from '../storage/history';
 import { getProgressionAdvice } from '../coach/progressionEngine';
 import { closestAvailableLoad, formatLoad, stepAvailableLoad } from '../coach/loadEngine';
 import { getRecoveryAdvice } from '../coach/recoveryEngine';
@@ -96,6 +96,23 @@ const [miniSettingsOpen, setMiniSettingsOpen] = useState(false);
 const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
   const [audioTestStatus, setAudioTestStatus] = useState('');
+  const [cardioDrafts, setCardioDrafts] = useState<Record<string, CardioDraft>>(recovery?.cardioDrafts ?? {});
+  const cardioKey = `${index}:${setNo}`;
+  const currentCardio = cardioDrafts[cardioKey] ?? {};
+  const cardioIsTreadmill = ex?.equipment.includes('treadmill') ?? false;
+  const cardioIsElliptical = ex?.equipment.includes('elliptical') ?? false;
+  const cardioValue = (field: keyof CardioDraft, fallback: number) => currentCardio[field] ?? fallback;
+  const changeCardio = (field: keyof CardioDraft, delta: number, min: number, max: number, fallback: number) => {
+    setCardioDrafts(previous => {
+      const existing = previous[cardioKey] ?? {};
+      const next = Math.max(min, Math.min(max, Math.round(((existing[field] ?? fallback) + delta) * 10) / 10));
+      return { ...previous, [cardioKey]: { ...existing, [field]: next } };
+    });
+  };
+  const cardioBlockSeconds = useRef<number>(recovery?.cardioBlockSeconds ?? 0);
+  const cardioActualSeconds = useRef<number | null>(null);
+  const cardioWasStarted = useRef<boolean>(recovery?.phase === 'work');
+
 const baseLoad = useRef<Record<number, number>>({});
   const baseReps = useRef<Record<number, number>>({});
   const drafts = useRef<Record<string, ExerciseDraft>>(recovery?.drafts ?? {});
@@ -189,7 +206,7 @@ const loadInstruction =
     if (paused) setCountdown(seconds, true);
     else { setSeconds(deadline.current === null ? seconds : Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))); deadline.current = null; setPaused(true); }
   };
-  const resetTimer = (value: number) => setCountdown(value, !paused);
+  const resetTimer = (value: number) => { if (phase === 'work' && ex?.mode === 'cardio') { cardioBlockSeconds.current = value; cardioActualSeconds.current = null; } setCountdown(value, !paused); };
   const scrollTop = () => window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   const countDone = (i: number) => completed[i]?.length ?? 0;
   const outstanding = () => sessionExercises.map((item, i) => ({ item, i, remaining: Math.max(0, item.sets - countDone(i)) })).filter(x => x.remaining > 0 && !skipped.includes(x.i));
@@ -258,6 +275,9 @@ const advanceToPending = () => {
 }
   }, [seconds, paused, phase, ex]);
 
+  useEffect(() => {
+    if (ex?.mode === 'cardio' && !recovery) cardioWasStarted.current = false;
+  }, [index, sessionExercises]);
   const skipFirstInitialization = useRef(Boolean(recovery));
   useEffect(() => {
     if (skipFirstInitialization.current) { skipFirstInitialization.current = false; return; }
@@ -319,7 +339,7 @@ const advanceToPending = () => {
       workoutId: workoutId.current, workoutName: recovery?.workoutName ?? workoutName,
       targetDuration: recovery?.targetDuration ?? targetDuration,
       exercises: sessionExercises, index, setNo, completed, skipped,
-      drafts: snapshotDrafts, liveEffort,
+      drafts: snapshotDrafts, cardioDrafts, cardioBlockSeconds: cardioBlockSeconds.current, liveEffort,
       phase: phase === 'done' ? 'ready' : phase,
       seconds, deadline: deadline.current, paused, startedAt: startedAt.current
     });
@@ -330,9 +350,9 @@ const advanceToPending = () => {
     document.addEventListener('visibilitychange', save);
     return () => { window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, []);
-  useEffect(() => { checkpointSnapshot.current?.(); }, [index, setNo, phase, seconds, paused, reps, weightValue, weightUnit, boxHeightIn, completed, skipped, sessionExercises, liveEffort]);
+  useEffect(() => { checkpointSnapshot.current?.(); }, [index, setNo, phase, seconds, paused, reps, weightValue, weightUnit, boxHeightIn, completed, skipped, sessionExercises, liveEffort, cardioDrafts]);
   const ensureWorkout = () => { if (!workoutId.current) { workoutId.current = startWorkout(workoutName); startedAt.current = Date.now(); } return workoutId.current; };
-  const start = () => { ensureWorkout(); checkpointSnapshot.current?.(); if (seconds <= 0) { setPhase('confirm'); return; } void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(seconds, true); scrollTop(); };
+  const start = () => { ensureWorkout(); if (ex.mode === 'cardio') { cardioBlockSeconds.current = seconds; cardioActualSeconds.current = null; cardioWasStarted.current = true; } checkpointSnapshot.current?.(); if (seconds <= 0) { setPhase('confirm'); return; } void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(seconds, true); scrollTop(); };
   const goBack = () => {
     if (index === 0 && setNo === 1) { setPaused(true); onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
@@ -341,14 +361,33 @@ const advanceToPending = () => {
   };
   const recordCurrentSet = () => {
     rememberDraft();
-    recordSet(ensureWorkout(), {
+    const result = {
       exerciseId: ex.id, exerciseName: ex.nameEs, setNumber: setNo,
       reps: ex.mode === 'reps' ? reps : undefined,
       weightText: usesLoad ? `${weightValue} ${weightUnit}` : undefined,
       weightValue: usesLoad ? weightValue : undefined,
       weightUnit: usesLoad ? weightUnit : undefined,
       completedAt: new Date().toISOString()
-    });
+    };
+    if (ex.mode === 'cardio' && (cardioIsTreadmill || cardioIsElliptical)) {
+      const durationSeconds = cardioWasStarted.current
+        ? Math.max(0, Math.round(cardioActualSeconds.current ?? (cardioBlockSeconds.current - seconds)))
+        : 0;
+      const cardio = cardioIsTreadmill ? {
+        durationSeconds,
+        speedKph: cardioValue('speedKph', ex.cardio?.speedKph ?? 5),
+        inclinePercent: cardioValue('inclinePercent', ex.cardio?.inclinePercent ?? 0)
+      } : {
+        durationSeconds,
+        crossRamp: cardioValue('crossRamp', ex.cardio?.crossRamp ?? 10),
+        resistance: cardioValue('resistance', ex.cardio?.resistance ?? 6)
+      };
+      recordCardio(ensureWorkout(), { ...result, cardio });
+      cardioWasStarted.current = false;
+      cardioActualSeconds.current = null;
+    } else {
+      recordSet(ensureWorkout(), result);
+    }
     latestDraft.current[index] = { ...currentValues.current };
     setCompleted(current => ({ ...current, [index]: [...new Set([...(current[index] ?? []), setNo])] }));
     setSkipped(current => current.filter(i => i !== index));
@@ -358,7 +397,7 @@ const advanceToPending = () => {
     setPhase('rest'); setCountdown(liveRestSeconds, true); playTrainoAudioCue('rest-start'); scrollTop();
   };
   const confirmAndRest = () => { recordCurrentSet(); if (ex.restSeconds <= 0) playTrainoAudioCue('series-complete'); beginRest(); };
-  const finishTimerEarly = () => { setCountdown(0, false); setPhase('confirm'); scrollTop(); };
+  const finishTimerEarly = () => { if (ex.mode === 'cardio') cardioActualSeconds.current = Math.max(0, cardioBlockSeconds.current - seconds); setCountdown(0, false); setPhase('confirm'); scrollTop(); };
   const goForward = () => {
     if (phase === 'rest') { deadline.current = null; prepareNext(); return; }
     if (phase === 'confirm' || countDone(index) < ex.sets) { setSkipPrompt(true); return; }
@@ -395,6 +434,7 @@ const advanceToPending = () => {
   delete latestDraft.current[index];
   Object.keys(drafts.current).filter(k => k.startsWith(`${index}:`)).forEach(k => delete drafts.current[k]);
   delete baseLoad.current[index]; delete baseReps.current[index];
+    setCardioDrafts(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(`${index}:`))));
   setSessionExercises(current => current.map((old, i) => i === index ? replacement : old));
     setPhase('ready'); setCountdown(replacement.workSeconds ?? 0, false);
     setReps(parseInt(replacement.reps ?? '10', 10) || 10);
@@ -447,11 +487,33 @@ const advanceToPending = () => {
       {phase !== 'rest' && isUnilateral && (   <div className="traino-unilateral-brief">     <strong>↔ UNILATERAL</strong>     <span>Derecha → Izquierda → Registrar</span>     {loadInstruction && <small>{loadInstruction}</small>}   </div> )}
  {phase !== 'rest' && ex.cardio && <div className="traino-cardio-brief">
         <strong>{ex.cardio.machine} · {ex.cardio.program}</strong>
-        {ex.cardio.speedKph != null && <span>Velocidad: {ex.cardio.speedKph} km/h</span>}
-        {ex.cardio.inclinePercent != null && <span>Inclinación: {ex.cardio.inclinePercent}%</span>}
-   {ex.cardio.crossRamp != null && <span>CrossRamp: {ex.cardio.crossRamp}</span>}
-        {ex.cardio.resistance != null && <span>Resistencia: {ex.cardio.resistance}</span>}
+        {ex.cardio.speedKph != null && <span>Velocidad sugerida: {ex.cardio.speedKph} km/h</span>}
+        {ex.cardio.inclinePercent != null && <span>Inclinación sugerida: {ex.cardio.inclinePercent}%</span>}
+   {ex.cardio.crossRamp != null && <span>CrossRamp sugerido: {ex.cardio.crossRamp}</span>}
+        {ex.cardio.resistance != null && <span>Resistencia sugerida: {ex.cardio.resistance}</span>}
       </div>}
+      {phase !== 'rest' && ex.mode === 'cardio' && (cardioIsTreadmill || cardioIsElliptical) && (
+        <div className="weight-panel" style={{ marginBottom: 12 }}>
+          <strong>Configuración real de la máquina</strong>
+          <small>Ajusta los valores que utilizas; se guardarán al confirmar el bloque.</small>
+          {(cardioIsTreadmill ? [
+            { field: 'speedKph' as const, label: 'Velocidad', unit: 'km/h', step: .1, min: 0, max: 30, fallback: ex.cardio?.speedKph ?? 5 },
+            { field: 'inclinePercent' as const, label: 'Inclinación', unit: '%', step: 1, min: 0, max: 30, fallback: ex.cardio?.inclinePercent ?? 0 }
+          ] : [
+            { field: 'crossRamp' as const, label: 'CrossRamp', unit: '', step: 1, min: 1, max: 20, fallback: ex.cardio?.crossRamp ?? 10 },
+            { field: 'resistance' as const, label: 'Resistencia', unit: '', step: 1, min: 1, max: 20, fallback: ex.cardio?.resistance ?? 6 }
+          ]).map(control => (
+            <div key={control.field} style={{ marginTop: 10 }}>
+              <span>{control.label}</span>
+              <div className="weight-stepper">
+                <button type="button" aria-label={`Reducir ${control.label}`} onClick={() => changeCardio(control.field, -control.step, control.min, control.max, control.fallback)}>−</button>
+                <strong>{cardioValue(control.field, control.fallback)} {control.unit}</strong>
+                <button type="button" aria-label={`Aumentar ${control.label}`} onClick={() => changeCardio(control.field, control.step, control.min, control.max, control.fallback)}>+</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
         <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
         <p>
