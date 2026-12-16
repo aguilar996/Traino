@@ -663,4 +663,14 @@ nav button{background:none;border:0;color:#6f8497;display:grid;gap:4px;justify-i
     gap: 4px 9px;
   }
 }
+.audio-mode-selected {
+  background: #176b52 !important;
+  border: 2px solid #7edfaf !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
 
+.audio-mode-selected:focus-visible {
+  outline: 3px solid #7edfaf;
+  outline-offset: 2px;
+}
