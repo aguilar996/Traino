@@ -165,6 +165,13 @@ function speak(text: string, volume: number) {
   window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
   diagnostic('voice-play', { outcome: 'scheduled', detail: text });
 }
+export async function testTrainoArcade(): Promise<void> {
+  await unlockTrainoAudio();
+
+  if (ctx?.state !== 'running') return;
+
+  arcade('work-start', getTrainoAudioSettings().volume);
+}
 export function playTrainoAudioCue(cue: TrainoAudioCue, exerciseName?: string) {
   const settings = getTrainoAudioSettings();
   diagnostic('cue-request', { cue, mode: settings.mode });
