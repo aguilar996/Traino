@@ -572,7 +572,7 @@ const advanceToPending = () => {
    {pendingEffort === 'exhausted' && <p>Si te encuentras muy fatigado, considera terminar la sesión. Ante dolor, mareo o malestar, detén el ejercicio.</p>}
     <h3>Audio</h3>
     <div className="reason-grid">
-      {(['arcade','voice','silent'] as const).map(value => <button type="button" key={value} aria-pressed={audioMode === value} onClick={() => {
+      {(['arcade','voice','silent'] as const).map(value => <button type="button" key={value} aria-pressed={audioMode === value} className={audioMode === value ? 'audio-mode-selected' : ''} onClick={() => {
         const settings = getTrainoAudioSettings();
         saveTrainoAudioSettings({ ...settings, mode: value });
         setAudioMode(value);
