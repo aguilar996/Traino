@@ -1,3 +1,4 @@
+import { saveWorkoutCheckpoint, clearWorkoutCheckpoint, type WorkoutCheckpoint } from '../coach/workoutRecovery';
 import { calculateFinisherDuration } from '../coach/durationEngine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FastForward, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
@@ -19,7 +20,7 @@ import { Settings2 } from 'lucide-react';
 import { getTrainoAudioSettings, saveTrainoAudioSettings, type TrainoAudioMode } from '../audio/trainoAudio';
 import { LIVE_ADJUSTMENTS, adaptReps, adaptRest, type LiveEffort } from '../coach/liveAdaptation';
 
-interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; }
+interface Props { exercises: Exercise[]; onExit: () => void; workoutName?: string; targetDuration: 30 | 45; recovery?: WorkoutCheckpoint | null; }
 type Phase = 'ready' | 'work' | 'rest' | 'confirm' | 'done';
 type ExerciseDraft = { weightValue: number; weightUnit: 'lb' | 'kg'; reps: number; boxHeightIn: number }; 
 const fmt = (seconds: number) => { const safe = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0)); return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`; };
@@ -32,32 +33,32 @@ const equipmentNames: Record<string, string> = {
 const detailsStyle = { border: '1px solid rgba(127,127,127,.25)', borderRadius: 12, padding: '12px 14px', marginTop: 10 } as const;
 const summaryStyle = { cursor: 'pointer', fontWeight: 650, padding: '3px 0' } as const;
 
-export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foundation', targetDuration }: Props) {
-  const [sessionExercises, setSessionExercises] = useState(exercises);
-  const [index, setIndex] = useState(0);
-  const [setNo, setSetNo] = useState(1);
-  const [phase, setPhase] = useState<Phase>('ready');
+export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foundation', targetDuration, recovery = null }: Props) {
+  const [sessionExercises, setSessionExercises] = useState(() => recovery?.exercises ?? exercises);
+  const [index, setIndex] = useState(recovery?.index ?? 0);
+  const [setNo, setSetNo] = useState(recovery?.setNo ?? 1);
+  const [phase, setPhase] = useState<Phase>(recovery?.phase ?? 'ready');
   const [paused, setPaused] = useState(true);
-  const [reps, setReps] = useState(10);
-  const [weightValue, setWeightValue] = useState(20);
-  const [weightUnit, setWeightUnit] = useState<'lb' | 'kg'>('lb');
-  const [boxHeightIn, setBoxHeightIn] = useState<number>(16);
-  const [completed, setCompleted] = useState<Record<number, number[]>>({});
-  const [skipped, setSkipped] = useState<number[]>([]);
+  const [reps, setReps] = useState(() => recovery?.drafts[`${recovery.index}:${recovery.setNo}`]?.reps ?? 10);
+  const [weightValue, setWeightValue] = useState(() => recovery?.drafts[`${recovery.index}:${recovery.setNo}`]?.weightValue ?? 20);
+  const [weightUnit, setWeightUnit] = useState<'lb' | 'kg'>(() => recovery?.drafts[`${recovery.index}:${recovery.setNo}`]?.weightUnit ?? 'lb');
+  const [boxHeightIn, setBoxHeightIn] = useState<number>(() => recovery?.drafts[`${recovery.index}:${recovery.setNo}`]?.boxHeightIn ?? 16);
+  const [completed, setCompleted] = useState<Record<number, number[]>>(recovery?.completed ?? {});
+  const [skipped, setSkipped] = useState<number[]>(recovery?.skipped ?? []);
   const [skipPrompt, setSkipPrompt] = useState(false);
   const deadline = useRef<number | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceReason, setReplaceReason] = useState<ReplacementReason | null>(null);
 const ex = sessionExercises[index];
 
-const [liveEffort, setLiveEffort] = useState<LiveEffort>('normal');
-const [pendingEffort, setPendingEffort] = useState<LiveEffort>('normal');
-  const [seconds, setSeconds] = useState(ex?.workSeconds ?? 0);
+const [liveEffort, setLiveEffort] = useState<LiveEffort>(recovery?.liveEffort ?? 'normal');
+const [pendingEffort, setPendingEffort] = useState<LiveEffort>(recovery?.liveEffort ?? 'normal');
+  const [seconds, setSeconds] = useState(() => recovery ? (recovery.deadline && !recovery.paused ? Math.max(0, Math.ceil((recovery.deadline - Date.now()) / 1000)) : recovery.seconds) : ex?.workSeconds ?? 0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const lastAudioTick = useRef<string>('');
   const lastAnnouncedIndex = useRef(index);
-  const workoutId = useRef<string | null>(null);
- const startedAt = useRef<number | null>(null);
+  const workoutId = useRef<string | null>(recovery?.workoutId ?? null);
+ const startedAt = useRef<number | null>(recovery?.startedAt ?? null);
  const [finisherNotice, setFinisherNotice] = useState(false);
  const [isAdaptiveFinisher, setIsAdaptiveFinisher] = useState(false);
 const descriptor = useMemo(() => {
@@ -96,11 +97,11 @@ const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
 const baseLoad = useRef<Record<number, number>>({});
   const baseReps = useRef<Record<number, number>>({});
-  const drafts = useRef<Record<string, ExerciseDraft>>({});
+  const drafts = useRef<Record<string, ExerciseDraft>>(recovery?.drafts ?? {});
   const latestDraft = useRef<Record<number, ExerciseDraft>>({});
-  const currentPosition = useRef({ index: 0, setNo: 1 });
+  const currentPosition = useRef({ index: recovery?.index ?? 0, setNo: recovery?.setNo ?? 1 });
   const currentValues = useRef<ExerciseDraft>({ weightValue: 20, weightUnit: 'lb', reps: 10, boxHeightIn: 16 });
-  const lastAppliedEffort = useRef<LiveEffort>('normal');
+  const lastAppliedEffort = useRef<LiveEffort>(recovery?.liveEffort ?? 'normal');
   currentValues.current = { weightValue, weightUnit, reps, boxHeightIn };
   const draftKey = (i: number, n: number) => `${i}:${n}`;
   const rememberDraft = () => {
@@ -249,7 +250,9 @@ const advanceToPending = () => {
 }
   }, [seconds, paused, phase, ex]);
 
+  const skipFirstInitialization = useRef(Boolean(recovery));
   useEffect(() => {
+    if (skipFirstInitialization.current) { skipFirstInitialization.current = false; return; }
     if (!ex) return;
     const nextSet = Math.min(ex.sets, (completed[index]?.length ?? 0) + 1);
     currentPosition.current = { index, setNo: nextSet };
@@ -300,8 +303,28 @@ const advanceToPending = () => {
     }
     currentPosition.current = { index, setNo };
   }, [setNo]);
+  const checkpointSnapshot = useRef<(() => void) | null>(null);
+  checkpointSnapshot.current = () => {
+    if (!workoutId.current) return;
+    const snapshotDrafts = { ...drafts.current, [draftKey(index, setNo)]: { weightValue, weightUnit, reps, boxHeightIn } };
+    saveWorkoutCheckpoint({
+      workoutId: workoutId.current, workoutName: recovery?.workoutName ?? workoutName,
+      targetDuration: recovery?.targetDuration ?? targetDuration,
+      exercises: sessionExercises, index, setNo, completed, skipped,
+      drafts: snapshotDrafts, liveEffort,
+      phase: phase === 'done' ? 'ready' : phase,
+      seconds, deadline: deadline.current, paused, startedAt: startedAt.current
+    });
+  };
+  useEffect(() => {
+    const save = () => checkpointSnapshot.current?.();
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', save);
+    return () => { window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
+  }, []);
+  useEffect(() => { checkpointSnapshot.current?.(); }, [index, setNo, phase, seconds, paused, reps, weightValue, weightUnit, boxHeightIn, completed, skipped, sessionExercises, liveEffort]);
   const ensureWorkout = () => { if (!workoutId.current) { workoutId.current = startWorkout(workoutName); startedAt.current = Date.now(); } return workoutId.current; };
-  const start = () => { ensureWorkout(); if (seconds <= 0) { setPhase('confirm'); return; } void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(seconds, true); scrollTop(); };
+  const start = () => { ensureWorkout(); checkpointSnapshot.current?.(); if (seconds <= 0) { setPhase('confirm'); return; } void unlockTrainoAudio().then(() => playTrainoAudioCue('work-start', ex.nameEs)); setPhase('work'); setCountdown(seconds, true); scrollTop(); };
   const goBack = () => {
     if (index === 0 && setNo === 1) { setPaused(true); onExit(); return; }
     if (phase === 'rest' || phase === 'confirm') { setPhase('ready'); setCountdown(ex.workSeconds ?? 0, false); scrollTop(); return; }
@@ -369,7 +392,7 @@ const advanceToPending = () => {
     setReps(parseInt(replacement.reps ?? '10', 10) || 10);
     setReplaceOpen(false); setReplaceReason(null);
   };
-  const saveAndExit = () => { stopTrainoVoice(); if (workoutId.current) completeWorkout(workoutId.current); onExit(); };
+    const saveAndExit = () => { stopTrainoVoice(); if (workoutId.current) completeWorkout(workoutId.current); clearWorkoutCheckpoint(); onExit(); };
 
   if (!ex || phase === 'done') return (
     <main className="player centered"><div style={{ width: '100%', maxWidth: 520 }}>
