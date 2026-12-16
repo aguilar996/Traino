@@ -10,7 +10,7 @@ import {
   TrendingDown,
   LogOut
 } from 'lucide-react';
-
+import { unlockTrainoAudio } from './audio/trainoAudio';
 import { readWorkoutCheckpoint, clearWorkoutCheckpoint, type WorkoutCheckpoint } from './coach/workoutRecovery';
 import { WorkoutPlayer } from './components/WorkoutPlayer';
 
@@ -333,7 +333,18 @@ if (window.location.pathname === '/audiotest') {
         <strong>Entrenamiento interrumpido</strong>
         <h2>{recoveryPrompt.workoutName}</h2>
         <p>Ejercicio {recoveryPrompt.index + 1}/{recoveryPrompt.exercises.length} · Serie {recoveryPrompt.setNo}. Tus series registradas no se borrarán.</p>
-        <button type="button" className="start" onClick={() => { setRecovery(recoveryPrompt); setRecoveryPrompt(null); setTraining(true); }}>Continuar entrenamiento</button>
+       <button
+  type="button"
+  className="start"
+  onClick={() => {
+    void unlockTrainoAudio();
+    setRecovery(recoveryPrompt);
+    setRecoveryPrompt(null);
+    setTraining(true);
+  }}
+>
+  Continuar entrenamiento
+</button>
         <button type="button" className="replace" onClick={() => { clearWorkoutCheckpoint(); setRecoveryPrompt(null); }}>Descartar recuperación local</button>
       </section>
     );
