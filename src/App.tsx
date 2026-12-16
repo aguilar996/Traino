@@ -11,6 +11,7 @@ import {
   LogOut
 } from 'lucide-react';
 
+import { readWorkoutCheckpoint, clearWorkoutCheckpoint, type WorkoutCheckpoint } from './coach/workoutRecovery';
 import { WorkoutPlayer } from './components/WorkoutPlayer';
 
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -76,6 +77,8 @@ export default function App() {
   );
 
   const [training, setTraining] = useState(false);
+  const [recovery, setRecovery] = useState<WorkoutCheckpoint | null>(null);
+  const [recoveryPrompt, setRecoveryPrompt] = useState<WorkoutCheckpoint | null>(() => getSession() ? readWorkoutCheckpoint() : null);
 useEffect(() => {
   if (session?.mode !== 'account') return;
 
@@ -122,6 +125,8 @@ useEffect(() => {
     setDuration(readDuration());
     setActiveTab('home');
     setTraining(false);
+    setRecovery(null);
+    setRecoveryPrompt(readWorkoutCheckpoint());
     refreshWeekly();
   };
 
@@ -232,6 +237,8 @@ useEffect(() => {
 
     setSession(null);
     setTraining(false);
+    setRecovery(null);
+    setRecoveryPrompt(null);
     setActiveTab('home');
     setDuration(30);
     setAuthMessage('');
@@ -308,16 +315,28 @@ if (window.location.pathname === '/audiotest') {
   if (training) {
     return (
       <WorkoutPlayer
-        exercises={plan.exercises}
-        workoutName={plan.name} targetDuration={duration}
+        recovery={recovery}
+        exercises={recovery?.exercises ?? plan.exercises}
+        workoutName={recovery?.workoutName ?? plan.name}
+        targetDuration={recovery?.targetDuration ?? duration}
         onExit={() => {
           setTraining(false);
+          setRecovery(null);
+          setRecoveryPrompt(readWorkoutCheckpoint());
           refreshWeekly();
         }}
       />
     );
   }
-
+    const recoveryBanner = recoveryPrompt && (
+      <section className="today" role="alert" style={{ border: '2px solid #eab85b', marginBottom: 18 }}>
+        <strong>Entrenamiento interrumpido</strong>
+        <h2>{recoveryPrompt.workoutName}</h2>
+        <p>Ejercicio {recoveryPrompt.index + 1}/{recoveryPrompt.exercises.length} · Serie {recoveryPrompt.setNo}. Tus series registradas no se borrarán.</p>
+        <button type="button" className="start" onClick={() => { setRecovery(recoveryPrompt); setRecoveryPrompt(null); setTraining(true); }}>Continuar entrenamiento</button>
+        <button type="button" className="replace" onClick={() => { clearWorkoutCheckpoint(); setRecoveryPrompt(null); }}>Descartar recuperación local</button>
+      </section>
+    );
   const renderTrainingCard = () => (
     <section className="today">
       <div className="today-top">
@@ -376,7 +395,7 @@ if (window.location.pathname === '/audiotest') {
       <button
         type="button"
         className="start"
-        onClick={() => setTraining(true)}
+        onClick={() => { if (recoveryPrompt) { setActiveTab('home'); return; } setRecovery(null); setTraining(true); }}
       >
         <Play fill="currentColor" />
 
@@ -433,7 +452,8 @@ if (window.location.pathname === '/audiotest') {
             </section>
           )}
 
-          {renderTrainingCard()}
+          {recoveryBanner}
+            {renderTrainingCard()}
  </>
      )}
 
