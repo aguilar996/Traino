@@ -75,7 +75,10 @@ function arcade(cue: TrainoAudioCue, volume: number) {
     case 'rest-start': tone(660, .17); tone(490, .22, .18); break;
     case 'rest-complete': tone(740, .16); tone(990, .24, .19); break;
     case 'work-complete': tone(784, .16); tone(988, .18, .18); tone(1175, .28, .39); break;
-    case 'series-next':  break;
+  case 'series-next':
+  tone(740, .16);
+  tone(990, .24, .19);
+  break;
     case 'countdown-3': tone(770, .18); break;
     case 'countdown-2': tone(880, .18); break;
     case 'countdown-1': tone(990, .21); break;
