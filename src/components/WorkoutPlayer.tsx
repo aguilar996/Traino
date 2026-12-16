@@ -226,9 +226,16 @@ const advanceToPending = () => {
   setPaused(true);
   setPhase('ready');
 
-  if (wasResting) {
+ if (wasResting) {
+  if (setNo < ex.sets) {
+    playTrainoAudioCue(
+      'series-next',
+      `Serie ${setNo + 1} de ${ex.sets}`
+    );
+  } else {
     playTrainoAudioCue('rest-complete');
   }
+}
 
   if (setNo < ex.sets) {
     goToSet(setNo + 1);
