@@ -66,10 +66,29 @@ export function ExerciseSettings() {
       <label htmlFor="traino-audio-volume">Volumen: {Math.round(audio.volume * 100)}%</label>
       <input id="traino-audio-volume" type="range" min="0" max="1" step="0.05" value={audio.volume}
         onChange={e => updateAudio(audio.mode, Number(e.target.value))} style={{ width: '100%', display: 'block', margin: '12px 0' }} />
-      <button type="button" className="replace" onClick={async () => {
-        await unlockTrainoAudio();
-        playTrainoAudioCue('work-complete');
-      }}>▶ Probar sonido</button>
+     <button
+  type="button"
+  className="replace"
+  disabled={audio.mode === 'silent'}
+  onClick={async () => {
+    await unlockTrainoAudio();
+
+    if (audio.mode === 'voice') {
+      playTrainoAudioCue(
+        'series-next',
+        'Serie 2 de 3'
+      );
+    } else {
+      playTrainoAudioCue('work-complete');
+    }
+  }}
+>
+  {audio.mode === 'voice'
+    ? '🗣️ Probar voz latina'
+    : audio.mode === 'arcade'
+      ? '🔔 Probar Arcade'
+      : '🔇 Audio desactivado'}
+</button>
       <p className="settings-note">Preferencia local de este navegador. La voz solo usa es-MX; si no hay voz mexicana instalada, permanece silenciosa.</p>
     </details>
     <details style={detailsStyle}>
