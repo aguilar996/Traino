@@ -548,6 +548,21 @@ export function recordSet(
   queueWorkout(workoutId);
 }
 
+// Cardio data lives on the existing set result, so it is queued with the same
+// workout version and never creates a second, independent synchronization queue.
+export function recordCardio(
+  workoutId: string,
+  result: SetResult & { cardio: {
+    durationSeconds: number;
+    speedKph?: number;
+    inclinePercent?: number;
+    crossRamp?: number;
+    resistance?: number;
+  } }
+) {
+  recordSet(workoutId, result);
+}
+
 export function completeWorkout(
   workoutId: string
 ) {
