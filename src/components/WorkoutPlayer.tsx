@@ -14,7 +14,7 @@ import { getRecoveryAdvice } from '../coach/recoveryEngine';
 import { getRecoveryEntries } from '../storage/recovery';
 import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
 import { plyoBoxHeightsIn } from '../data/equipment';
-import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice } from '../audio/trainoAudio';
+import { unlockTrainoAudio, playTrainoAudioCue, stopTrainoVoice, testTrainoArcade } from '../audio/trainoAudio';
 import { exerciseCatalog } from '../data/exercises';
 import { Settings2 } from 'lucide-react';
 import { getTrainoAudioSettings, saveTrainoAudioSettings, type TrainoAudioMode } from '../audio/trainoAudio';
@@ -95,6 +95,7 @@ const [miniSettingsOpen, setMiniSettingsOpen] = useState(false);
   const liveRule = LIVE_ADJUSTMENTS[liveEffort];
 const liveRestSeconds = ex ? adaptRest(ex.restSeconds, liveEffort) : 0;
 const [audioMode, setAudioMode] = useState<TrainoAudioMode>(() => getTrainoAudioSettings().mode);
+  const [audioTestStatus, setAudioTestStatus] = useState('');
 const baseLoad = useRef<Record<number, number>>({});
   const baseReps = useRef<Record<number, number>>({});
   const drafts = useRef<Record<string, ExerciseDraft>>(recovery?.drafts ?? {});
@@ -230,7 +231,7 @@ const advanceToPending = () => {
   if (setNo < ex.sets) {
     playTrainoAudioCue(
       'series-next',
-      `Serie ${setNo + 1} de ${ex.sets}`
+      `${ex.nameEs}. Serie ${setNo + 1} de ${ex.sets}`
     );
   } else {
     playTrainoAudioCue('rest-complete');
@@ -422,7 +423,7 @@ const advanceToPending = () => {
           {i < sessionExercises.length - 1 && <span className={`progress-line ${countDone(i) >= item.sets ? 'complete' : ''}`} />}
         </div>)}
       </div>
-      <button type="button" className="ghost" aria-label="Ajustes durante entrenamiento" onClick={() => setMiniSettingsOpen(true)}><Settings2 size={20}/></button>
+      <button type="button" className="ghost" aria-label="Ajustes durante entrenamiento" onClick={() => { setAudioMode(getTrainoAudioSettings().mode); setPendingEffort(liveEffort); setAudioTestStatus(''); setMiniSettingsOpen(true); }}><Settings2 size={20}/></button>
       <button type="button" className="ghost" onClick={goForward}><span>Siguiente</span><SkipForward size={18}/></button>
     </header>
 
@@ -562,7 +563,7 @@ const advanceToPending = () => {
 
     </div>
 {miniSettingsOpen && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Ajustes de entrenamiento">
-  <div className="replace-sheet">
+  <div className="replace-sheet" style={{ maxHeight: "min(82dvh, 680px)", overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: 20 }}>
     <button type="button" className="replace-close" aria-label="Cerrar" onClick={() => setMiniSettingsOpen(false)}><X/></button>
     <h2>Ajustes durante el entrenamiento</h2>
     <p>Esfuerzo actual: afecta las próximas series, nunca las ya registradas.</p>
@@ -579,14 +580,18 @@ const advanceToPending = () => {
    {pendingEffort === 'exhausted' && <p>Si te encuentras muy fatigado, considera terminar la sesión. Ante dolor, mareo o malestar, detén el ejercicio.</p>}
     <h3>Audio</h3>
     <div className="reason-grid">
-      {(['arcade','voice','silent'] as const).map(value => <button type="button" key={value} aria-pressed={audioMode === value} className={audioMode === value ? 'audio-mode-selected' : ''} onClick={() => {
+      {(['arcade','voice','silent'] as const).map(value => <button type="button" key={value} aria-pressed={audioMode === value} style={{ background: audioMode === value ? '#176b52' : undefined, color: audioMode === value ? '#fff' : undefined, border: audioMode === value ? '2px solid #7edfaf' : undefined, fontWeight: audioMode === value ? 800 : undefined }} onClick={() => {
         const settings = getTrainoAudioSettings();
         saveTrainoAudioSettings({ ...settings, mode: value });
         setAudioMode(value);
+        setAudioTestStatus('');
         if (value === 'arcade') void unlockTrainoAudio();
       }}>{value === 'arcade' ? 'Arcade' : value === 'voice' ? 'Voz' : 'Silencio'}</button>)}
     </div>
-    <button   type="button"   className="primary"   onClick={() => {     setLiveEffort(pendingEffort);     setMiniSettingsOpen(false);   }} >   Aplicar y continuar </button>
+    <p style={{ fontSize: 12, opacity: .85 }}>El modo de audio se guarda al seleccionarlo. El botón inferior aplica únicamente el esfuerzo.</p>
+    {audioMode === 'arcade' && <button type="button" className="replace" onClick={() => { setAudioTestStatus('Probando Arcade…'); void testTrainoArcade().then(() => setAudioTestStatus('Sonido enviado. ¿Lo escuchaste?')).catch(() => setAudioTestStatus('No se pudo iniciar la prueba.')); }}>🔊 Probar Arcade</button>}
+    {audioTestStatus && <p role="status" aria-live="polite">{audioTestStatus}</p>}
+    <button type="button" className="primary" onClick={() => { setLiveEffort(pendingEffort); setMiniSettingsOpen(false); }}>Aplicar esfuerzo y continuar</button>
   </div>
 </div>}
     {skipPrompt && <div className="replace-overlay" role="dialog" aria-modal="true" aria-label="Confirmar omisión">
