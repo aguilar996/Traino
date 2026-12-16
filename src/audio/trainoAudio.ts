@@ -1,5 +1,5 @@
 export type TrainoAudioMode = 'arcade' | 'voice' | 'silent';
-export type TrainoAudioCue = 'exercise-name' | 'series-complete' | 'work-start' | 'rest-start' | 'rest-complete' | 'work-complete' | 'countdown-3' | 'countdown-2' | 'countdown-1';
+export type TrainoAudioCue = 'exercise-name' | 'series-complete' | 'work-start' | 'rest-start' | 'rest-complete' | 'work-complete'| 'series-next'| 'countdown-3' | 'countdown-2' | 'countdown-1';
 export interface TrainoAudioSettings { mode: TrainoAudioMode; volume: number; }
 export interface TrainoAudioDiagnostic { at: string; event: string; cue?: TrainoAudioCue; mode?: TrainoAudioMode; contextState: string; visibility: string; outcome?: string; detail?: string; }
 const KEY = 'traino-audio-settings-v1';
@@ -75,6 +75,7 @@ function arcade(cue: TrainoAudioCue, volume: number) {
     case 'rest-start': tone(660, .17); tone(490, .22, .18); break;
     case 'rest-complete': tone(740, .16); tone(990, .24, .19); break;
     case 'work-complete': tone(784, .16); tone(988, .18, .18); tone(1175, .28, .39); break;
+    case 'series-next':  break;
     case 'countdown-3': tone(770, .18); break;
     case 'countdown-2': tone(880, .18); break;
     case 'countdown-1': tone(990, .21); break;
@@ -148,7 +149,7 @@ export async function unlockTrainoAudio(): Promise<void> {
   } catch (error) { diagnostic('unlock-error', { outcome: 'failed', detail: String(error) }); }
 }
 const spoken: Record<TrainoAudioCue, string> = {
-  'exercise-name': 'Siguiente ejercicio', 'series-complete': 'Serie completada',
+  'exercise-name': 'Siguiente ejercicio','series-next': 'Siguiente serie', 'series-complete': 'Serie completada',
   'work-start': 'Comenzamos', 'rest-start': 'Descanso', 'rest-complete': 'Descanso terminado',
   'work-complete': 'Completado', 'countdown-3': 'Tres', 'countdown-2': 'Dos', 'countdown-1': 'Uno'
 };
@@ -166,11 +167,22 @@ function speak(text: string, volume: number) {
   diagnostic('voice-play', { outcome: 'scheduled', detail: text });
 }
 export async function testTrainoArcade(): Promise<void> {
+  diagnostic('arcade-test-request');
+
   await unlockTrainoAudio();
 
-  if (ctx?.state !== 'running') return;
+  if (!ctx || ctx.state !== 'running') {
+    diagnostic('arcade-test-failed', {
+      outcome: ctx?.state ?? 'missing'
+    });
+    return;
+  }
 
   arcade('work-start', getTrainoAudioSettings().volume);
+
+  diagnostic('arcade-test-played', {
+    outcome: 'scheduled'
+  });
 }
 export function playTrainoAudioCue(cue: TrainoAudioCue, exerciseName?: string) {
   const settings = getTrainoAudioSettings();
@@ -181,8 +193,9 @@ export function playTrainoAudioCue(cue: TrainoAudioCue, exerciseName?: string) {
   lastCue = cue; lastAt = now;
   if (settings.mode === 'voice') {
     clearPending('voice-mode'); ambient();
+    
     if (cue === 'work-complete') { diagnostic('cue-skipped', { cue, mode: settings.mode, outcome: 'voice-work-complete-disabled' }); return; }
-    speak(cue === 'exercise-name' && exerciseName ? exerciseName : cue === 'work-start' && exerciseName ? `${exerciseName}. Comenzamos.` : spoken[cue], settings.volume);
+    const text =   cue === 'series-next' && exerciseName     ? `Descanso terminado. ${exerciseName}.`     : cue === 'exercise-name' && exerciseName       ? exerciseName       : cue === 'work-start' && exerciseName         ? `${exerciseName}. Comenzamos.`         : spoken[cue];  speak(text, settings.volume);
   } else if (ctx?.state === 'running') {
     clearPending('superseded-by-live-cue');
     arcade(cue, settings.volume);
