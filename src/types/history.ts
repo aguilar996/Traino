@@ -7,6 +7,13 @@ export interface SetResult {
   weightValue?: number;
   weightUnit?: 'lb' | 'kg';
   completedAt: string;
+  cardio?: {
+  durationSeconds: number;
+  speedKph?: number;
+  inclinePercent?: number;
+  crossRamp?: number;
+  resistance?: number;
+};
 }
 
 export interface WorkoutHistoryEntry {
