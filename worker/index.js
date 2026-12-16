@@ -290,6 +290,16 @@ function validSet(set) {
   );
 }
 
+function validCardio(cardio) {
+  if (cardio == null) return true;
+  if (!cardio || typeof cardio !== 'object' || Array.isArray(cardio)) return false;
+  if (!Number.isInteger(cardio.durationSeconds) || cardio.durationSeconds < 0 || cardio.durationSeconds > 86400) return false;
+  const validNumber = (value, min, max) => value == null || (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max);
+  const validLevel = value => value == null || (Number.isInteger(value) && value >= 1 && value <= 20);
+  return validNumber(cardio.speedKph, 0, 30) && validNumber(cardio.inclinePercent, 0, 30) &&
+    validLevel(cardio.crossRamp) && validLevel(cardio.resistance);
+}
+
 function validatePayload(body) {
   if (!validWorkout(body)) {
     return 'Invalid workout payload';
@@ -297,6 +307,9 @@ function validatePayload(body) {
 
   if (!body.sets.every(validSet)) {
     return 'Invalid set payload';
+  }
+  if (!body.sets.every(set => validCardio(set.cardio))) {
+    return 'Invalid cardio payload';
   }
 
   if (
@@ -386,6 +399,34 @@ function prepareSetStatement(
   );
 }
 
+function prepareCardioStatement(env, workoutId, userId, set, writeToken, newVersion) {
+  const cardio = set.cardio;
+  return env.DB.prepare(`
+    INSERT INTO workout_cardio (
+      workout_id, exercise_id, set_number, duration_seconds,
+      speed_kph, incline_percent, cross_ramp, resistance, completed_at
+    )
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE EXISTS (
+      SELECT 1 FROM workouts
+      WHERE id = ? AND user_id = ? AND updated_at = ? AND version = ?
+    )
+    ON CONFLICT (workout_id, exercise_id, set_number)
+    DO UPDATE SET
+      duration_seconds = excluded.duration_seconds,
+      speed_kph = excluded.speed_kph,
+      incline_percent = excluded.incline_percent,
+      cross_ramp = excluded.cross_ramp,
+      resistance = excluded.resistance,
+      completed_at = excluded.completed_at
+  `).bind(
+    workoutId, set.exerciseId, set.setNumber, cardio.durationSeconds,
+    cardio.speedKph ?? null, cardio.inclinePercent ?? null,
+    cardio.crossRamp ?? null, cardio.resistance ?? null, set.completedAt,
+    workoutId, userId, writeToken, newVersion
+  );
+}
+
 async function saveWorkoutV2(env, workout, userId) {
   const expectedVersion = workout.expectedVersion;
   const newVersion = expectedVersion + 1;
@@ -456,6 +497,9 @@ async function saveWorkoutV2(env, workout, userId) {
     );
   }
 
+  for (const set of workout.sets) {
+    if (set.cardio != null) statements.push(prepareCardioStatement(env, workout.id, userId, set, writeToken, newVersion));
+  }
   const results = await env.DB.batch(statements);
 
   const created = results[0]?.meta?.changes ?? 0;
@@ -538,6 +582,16 @@ async function readHistory(env, userId) {
       .bind(workout.id)
       .all();
 
+    const cardioResult = await env.DB.prepare(`
+      SELECT exercise_id, set_number, duration_seconds, speed_kph,
+             incline_percent, cross_ramp, resistance
+      FROM workout_cardio
+      WHERE workout_id = ?
+    `).bind(workout.id).all();
+    const cardioBySet = new Map(cardioResult.results.map(row => [
+      JSON.stringify([row.exercise_id, row.set_number]), row
+    ]));
+
     workouts.push({
       id: workout.id,
       workoutName: workout.workout_name,
@@ -558,7 +612,19 @@ async function readHistory(env, userId) {
           set.weight_value ?? undefined,
         weightUnit:
           set.weight_unit ?? undefined,
-        completedAt: set.completed_at
+        completedAt: set.completed_at,
+        ...(cardioBySet.has(JSON.stringify([set.exercise_id, set.set_number]))
+          ? (() => {
+              const row = cardioBySet.get(JSON.stringify([set.exercise_id, set.set_number]));
+              return { cardio: {
+                durationSeconds: row.duration_seconds,
+                ...(row.speed_kph != null ? { speedKph: row.speed_kph } : {}),
+                ...(row.incline_percent != null ? { inclinePercent: row.incline_percent } : {}),
+                ...(row.cross_ramp != null ? { crossRamp: row.cross_ramp } : {}),
+                ...(row.resistance != null ? { resistance: row.resistance } : {})
+              } };
+            })()
+          : {})
       }))
     });
   }
