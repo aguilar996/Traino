@@ -5,9 +5,8 @@ import { exerciseCatalog } from './exercises';
 import { getHistory } from '../storage/history';
 import { getRecoveryEntries } from '../storage/recovery';
 import { getRecoveryAdvice } from '../coach/recoveryEngine';
-import { getRecentMuscleWork, getEffectiveSets } from '../coach/muscleWork';
+import { getEffectiveSets, getMuscleWork } from '../coach/muscleWork';
 import { isExerciseAllowed } from '../storage/exerciseAvailability';
-
 export type PlanId = 'A' | 'B' | 'C' | 'OPTIONAL';
 export type WorkoutDuration = 30 | 45;
 export interface WorkoutPlan { id: PlanId; name: string; subtitle: string; duration: WorkoutDuration; exercises: Exercise[]; }
@@ -26,8 +25,7 @@ function cardio(machine: CardioMachine, finish: boolean, seconds: number): Exerc
     loadType: 'none', mode: 'cardio', equipment: [machine], sets: 1,
     workSeconds: seconds, restSeconds: finish ? 0 : 20,
     coaching: [finish ? 'Cardio final suave o moderado, no un sprint.' : 'Calentamiento suave y progresivo.', 'Ajusta la intensidad para poder hablar sin quedarte sin aire.'],
-    cardio: presets[machine],
-    alternatives: [] };
+    cardio: presets[machine], alternatives: [] };
 }
 function lastCardioMachine(): CardioMachine | undefined {
   const completed = getHistory().filter(w => w.completedAt).sort((a, b) => Date.parse(b.completedAt!) - Date.parse(a.completedAt!));
@@ -42,28 +40,59 @@ function chooseCardio(preferred: CardioMachine): CardioMachine {
   const allowed = cardioMachines.filter(m => isExerciseAllowed(`cardio-${m}`));
   return allowed.find(m => m !== last && m === preferred) ?? allowed.find(m => m !== last) ?? allowed[0] ?? preferred;
 }
+// Match the main coach's current-week + half-weight previous-week coverage.
+function optionalCoverage() {
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  const previousMonday = new Date(monday);
+  previousMonday.setDate(previousMonday.getDate() - 7);
+  const completed = getHistory().filter(w => w.completedAt);
+  const current = getMuscleWork(completed.filter(w => new Date(w.completedAt!) >= monday && new Date(w.completedAt!) <= now));
+  const previous = getMuscleWork(completed.filter(w => new Date(w.completedAt!) >= previousMonday && new Date(w.completedAt!) < monday));
+  const result: typeof current = {};
+  const muscles = new Set([...Object.keys(current), ...Object.keys(previous)]);
+  for (const muscle of muscles) {
+    result[muscle as keyof typeof current] = {
+      directSets: (current[muscle as keyof typeof current]?.directSets ?? 0) + 0.5 * (previous[muscle as keyof typeof previous]?.directSets ?? 0),
+      indirectSets: (current[muscle as keyof typeof current]?.indirectSets ?? 0) + 0.5 * (previous[muscle as keyof typeof previous]?.indirectSets ?? 0)
+    };
+  }
+  return result;
+}
 function optionalCore(): Exercise | undefined {
   const history = getHistory();
-  const recentIds = new Set(history.filter(w => w.completedAt).slice(0, 3).flatMap(w => w.sets.map(s => s.exerciseId)));
+  const recentIds = new Set(history.filter(w => w.completedAt)
+    .sort((a, b) => Date.parse(b.completedAt!) - Date.parse(a.completedAt!))
+    .slice(0, 3).flatMap(w => w.sets.map(s => s.exerciseId)));
   const candidates = exerciseCatalog.filter(x => x.primaryMuscles.includes('core') && x.mode !== 'cardio' && isExerciseAllowed(x.id));
-  const chosen = candidates.sort((a, b) => Number(recentIds.has(a.id)) - Number(recentIds.has(b.id)) || a.fatigueScore - b.fatigueScore || a.id.localeCompare(b.id))[0];
+  const chosen = candidates.sort((a, b) => Number(recentIds.has(a.id)) - Number(recentIds.has(b.id))
+    || a.fatigueScore - b.fatigueScore || a.id.localeCompare(b.id))[0];
+  // Core is still useful for the optional variant, but do not repeat the same exercise unnecessarily.
   return chosen ? toWorkoutExercise(chosen, 2) : undefined;
 }
-function optionalBalance(): Exercise | undefined {
-  const work = getRecentMuscleWork(getHistory(), 7);
+function optionalBalance(excludeIds: string[] = []): Exercise | undefined {
+  const history = getHistory();
+  const work = optionalCoverage();
+  const recent = history.filter(w => w.completedAt)
+    .sort((a, b) => Date.parse(b.completedAt!) - Date.parse(a.completedAt!)).slice(0, 2);
+  const recentIds = new Set(recent.flatMap(w => w.sets.map(s => s.exerciseId)));
   const muscles = ['hamstrings', 'quadriceps', 'biceps', 'triceps', 'calves', 'shoulders', 'back', 'chest'];
   const candidates = exerciseCatalog.filter(x => !x.compound && x.mode === 'reps' && isExerciseAllowed(x.id)
-    && x.primaryMuscles.some(m => muscles.includes(m)));
+    && !excludeIds.includes(x.id) && x.primaryMuscles.some(m => muscles.includes(m)));
   const chosen = candidates.sort((a, b) => {
     const aWork = Math.min(...a.primaryMuscles.map(m => getEffectiveSets(work[m] ?? { directSets: 0, indirectSets: 0 })));
     const bWork = Math.min(...b.primaryMuscles.map(m => getEffectiveSets(work[m] ?? { directSets: 0, indirectSets: 0 })));
-    return aWork - bWork || a.fatigueScore - b.fatigueScore || a.id.localeCompare(b.id);
+    const aScore = aWork + (recentIds.has(a.id) ? 5 : 0) + (a.primaryMuscles.includes('calves') ? 2 : 0);
+    const bScore = bWork + (recentIds.has(b.id) ? 5 : 0) + (b.primaryMuscles.includes('calves') ? 2 : 0);
+    return aScore - bScore || a.fatigueScore - b.fatigueScore || a.id.localeCompare(b.id);
   })[0];
   return chosen ? toWorkoutExercise(chosen, 2) : undefined;
 }
 function buildOptional(duration: WorkoutDuration): WorkoutPlan {
   const history = getHistory();
-  const completedOptional = history.filter(w => w.completedAt && /opcional/i.test(w.workoutName)).length;
+  const completedOptional = history.filter(w => w.completedAt && /opcional|optional/i.test(w.workoutName)).length;
   const recovery = getRecoveryAdvice(getRecoveryEntries());
   const lowRecovery = recovery.score < 0;
   const variant = lowRecovery ? 'recovery' : completedOptional % 3 === 0 ? 'balance' : completedOptional % 3 === 1 ? 'core' : 'conditioning';
@@ -73,10 +102,8 @@ function buildOptional(duration: WorkoutDuration): WorkoutPlan {
   const exercises: Exercise[] = [cardio(machine, false, warmSeconds)];
   if (variant === 'balance') {
     const balance = optionalBalance(); if (balance) exercises.push(balance);
-    const core = optionalCore(); if (core) exercises.push(core);
-  } else if (variant === 'core') {
-    const core = optionalCore(); if (core) exercises.push(core);
-  } else if (variant === 'conditioning') {
+    const core = optionalCore(); if (core && !exercises.some(ex => ex.id === core.id)) exercises.push(core);
+  } else if (variant === 'core' || variant === 'conditioning') {
     const core = optionalCore(); if (core) exercises.push(core);
   }
   const middleSeconds = exercises.slice(1).reduce((sum, ex) => sum + ex.sets * ((ex.mode === 'reps' ? 50 : ex.workSeconds ?? 30) + ex.restSeconds), 0);
