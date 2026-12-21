@@ -44,6 +44,7 @@ export function WorkoutPlayer({ exercises, onExit, workoutName = 'Full Body Foun
   const [weightUnit, setWeightUnit] = useState<'lb' | 'kg'>(() => recovery?.drafts[`${recovery.index}:${recovery.setNo}`]?.weightUnit ?? 'lb');
   const [boxHeightIn, setBoxHeightIn] = useState<number>(() => recovery?.drafts[`${recovery.index}:${recovery.setNo}`]?.boxHeightIn ?? 16);
   const [completed, setCompleted] = useState<Record<number, number[]>>(recovery?.completed ?? {});
+  const [recentConfirmed, setRecentConfirmed] = useState<{ exerciseId: string; setNumber: number; reps?: number; weightValue?: number; weightUnit?: 'lb' | 'kg' } | null>(null);
   const [skipped, setSkipped] = useState<number[]>(recovery?.skipped ?? []);
   const [skipPrompt, setSkipPrompt] = useState(false);
   const deadline = useRef<number | null>(null);
@@ -219,6 +220,21 @@ const loadInstruction =
     }
     return null;
   };
+  // During rest, preview the same exercise's next set, or the next pending exercise.
+  const restNextIndex = phase === 'rest' ? (setNo < (ex?.sets ?? 0) ? index : nextPendingIndex(index)) : null;
+  const restNext = restNextIndex === null ? null : sessionExercises[restNextIndex];
+  const restSameExercise = restNextIndex === index;
+  const restLastSets = getLastSets(restNext?.id ?? '');
+  const restAdvice = restNext && (restNext.loadType === 'external' || restNext.loadType === 'machine')
+    ? getProgressionAdvice(restLastSets, restNext) : null;
+  const restUnit: 'lb' | 'kg' = restNext?.equipment.includes('hoist') ? 'kg' : 'lb';
+  const restDraft = restNextIndex === null ? undefined : drafts.current[draftKey(restNextIndex, restSameExercise ? setNo + 1 : 1)]
+    ?? (restSameExercise ? currentValues.current : latestDraft.current[restNextIndex]);
+  const restSuggestedLoad = restNext && (restNext.loadType === 'external' || restNext.loadType === 'machine')
+    ? restDraft?.weightValue ?? (restSameExercise ? weightValue : (restAdvice?.recommendedWeight ??
+      Number(restNext.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20))) : null;
+  const restPreviousSet = recentConfirmed?.exerciseId === ex?.id ? recentConfirmed : null;
+  const restHoistSetup = restNext?.equipment.includes('hoist') ? getHoistSetup(restNext.id) : null;
 const advanceToPending = () => {
   const next = nextPendingIndex(index);
 
@@ -388,6 +404,7 @@ const advanceToPending = () => {
     } else {
       recordSet(ensureWorkout(), result);
     }
+      setRecentConfirmed({ exerciseId: ex.id, setNumber: setNo, reps: ex.mode === 'reps' ? reps : undefined, weightValue: usesLoad ? weightValue : undefined, weightUnit: usesLoad ? weightUnit : undefined });
     latestDraft.current[index] = { ...currentValues.current };
     setCompleted(current => ({ ...current, [index]: [...new Set([...(current[index] ?? []), setNo])] }));
     setSkipped(current => current.filter(i => i !== index));
@@ -514,16 +531,37 @@ const advanceToPending = () => {
           ))}
         </div>
       )}
-      {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
-        <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
-        <p>
-  {setNo < ex.sets
-    ? `Después del descanso: ${ex.nameEs} · Serie ${setNo + 1}/${ex.sets}`
-    : nextPendingIndex(index) !== null
-      ? `Después del descanso: ${sessionExercises[nextPendingIndex(index)!].nameEs}`
-      : 'Último descanso · Resumen del entrenamiento'}
-</p>
-      </div> : <>
+              {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
+          <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
+          {restPreviousSet && <div className="progression-card" style={{ marginTop: 12, textAlign: 'left' }}>
+            <small>ACABAS DE COMPLETAR</small>
+            <strong>Serie {restPreviousSet.setNumber}: {restPreviousSet.reps != null ? `${restPreviousSet.reps} reps` : 'Completada'}{restPreviousSet.weightValue != null ? ` · ${restPreviousSet.weightValue} ${restPreviousSet.weightUnit ?? 'lb'}` : ''}</strong>
+          </div>}
+          {restNext ? <div className="progression-card" style={{ marginTop: 12, textAlign: 'left' }}>
+            <small>{restSameExercise ? 'PRÓXIMA SERIE' : 'PRÓXIMO EJERCICIO'}</small>
+            <h2 style={{ margin: '6px 0' }}>{restNext.nameEs}</h2>
+            <p style={{ margin: '0 0 8px', opacity: .85 }}>{restNext.nameEn}</p>
+            <p style={{ margin: '0 0 8px' }}>Serie {restSameExercise ? setNo + 1 : 1}/{restNext.sets} · {restNext.equipment.map(eq => equipmentNames[eq] ?? eq).join(' + ')}</p>
+            {restSuggestedLoad != null && <p style={{ margin: '8px 0' }}><strong>Peso para preparar: {restSuggestedLoad} {restDraft?.weightUnit ?? (restSameExercise ? weightUnit : restAdvice?.unit ?? restUnit)}</strong><br/><small>{restDraft || restSameExercise ? 'Último ajuste manual' : 'Sugerencia del Coach'}</small></p>}
+            {restNext.mode === 'cardio' && restNext.cardio && <p style={{ margin: '8px 0' }}>Configuración sugerida: {restNext.cardio.speedKph != null ? `${restNext.cardio.speedKph} km/h` : ''}{restNext.cardio.inclinePercent != null ? ` · ${restNext.cardio.inclinePercent}%` : ''}{restNext.cardio.crossRamp != null ? `CrossRamp ${restNext.cardio.crossRamp}` : ''}{restNext.cardio.resistance != null ? ` · Resistencia ${restNext.cardio.resistance}` : ''}</p>}
+            {restNext.mode !== 'cardio' && <details key={`rest-visual-${restNext.id}`} style={detailsStyle}>
+              <summary style={summaryStyle}>▶ Ver demostración del {restSameExercise ? 'ejercicio' : 'siguiente ejercicio'}</summary>
+              <div style={{ marginTop: 10 }}><ExerciseVisual query={restNext.exerciseDbQuery} fallback={restNext.nameEs} mode={restNext.mode}/></div>
+            </details>}
+            {restHoistSetup && <details style={detailsStyle}>
+              <summary style={summaryStyle}>Preparar HOIST V4</summary>
+              <p>Accesorio: <strong>{restHoistSetup.attachment}</strong></p>
+              <ol>{restHoistSetup.preparation.map((step, i) => <li key={i}>{step}</li>)}</ol>
+            </details>}
+            {restLastSets.length > 0 && <details style={detailsStyle}>
+              <summary style={summaryStyle}>Última sesión registrada</summary>
+              <div className="last-sets">{restLastSets.map(set => <div key={`${set.exerciseId}-${set.setNumber}`}>
+                <span>Serie {set.setNumber}</span><b>{set.reps ?? '—'} reps{set.weightValue != null ? ` · ${set.weightValue} ${set.weightUnit ?? 'lb'}` : ''}</b>
+              </div>)}</div>
+              {restAdvice && <p>{restAdvice.message}</p>}
+            </details>}
+          </div> : <p>Último descanso · Después verás el resumen del entrenamiento.</p>}
+        </div> : <>
         {ex.mode === 'reps' && usesLoad && <div className="weight-panel" style={{ marginBottom: 10 }}>
           <span>{progression?.recommendedWeight != null ? `Carga inicial sugerida: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
           <div className="weight-stepper">
