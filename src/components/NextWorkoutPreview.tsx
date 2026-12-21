@@ -4,8 +4,9 @@ import type { MuscleGroup } from '../types/catalog';
 import { exerciseCatalog } from '../data/exercises';
 import { getMuscleWork } from '../coach/muscleWork';
 import { getHistory } from '../storage/history';
+import { getOptionalDecision } from '../data/workoutPlans';
 
-interface Props { exercises: Exercise[]; historyVersion: number; }
+interface Props { exercises: Exercise[]; historyVersion: number; planId?: string; }
 const groups: { id: MuscleGroup; label: string }[] = [
   { id: 'chest', label: 'Pecho' }, { id: 'back', label: 'Espalda' },
   { id: 'shoulders', label: 'Hombros' }, { id: 'quadriceps', label: 'Cuádriceps' },
@@ -16,7 +17,7 @@ const groups: { id: MuscleGroup; label: string }[] = [
 const catalog = new Map(exerciseCatalog.map(item => [item.id, item]));
 const card: React.CSSProperties = { background: '#10283a', border: '1px solid #29465b', borderRadius: 16, padding: 16, marginTop: 12 };
 const muted: React.CSSProperties = { color: '#b1c8d6', fontSize: 14 };
-export function NextWorkoutPreview({ exercises, historyVersion }: Props) {
+export function NextWorkoutPreview({ exercises, historyVersion, planId }: Props) {
   const report = useMemo(() => {
     const now = new Date();
     const monday = new Date(now);
@@ -43,8 +44,9 @@ export function NextWorkoutPreview({ exercises, historyVersion }: Props) {
     return { rows, focus, completedCount: completed.length };
   }, [exercises, historyVersion]);
   return <section aria-label="Vista previa Smart Coach" style={{ marginTop: 20 }}>
+    {planId === 'OPTIONAL' && <OptionalDecisionCard />}
     <div style={card}>
-      <strong style={{ fontSize: 20 }}>🧠 Enfoque de la próxima sesión</strong>
+      <strong style={{ fontSize: 20 }}>🧠 Enfoque del entrenamiento propuesto</strong>
       <p style={muted}>Basado en sesiones completadas de esta semana y la anterior. La semana anterior pesa un 50% en la prioridad.</p>
       {report.focus.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {report.focus.map(item => <span key={item.id} style={{ background: '#165a4b', color: '#b7ffe0', borderRadius: 9, padding: '9px 12px', fontWeight: 700 }}>{item.label} · +{item.planned} series previstas</span>)}
@@ -75,4 +77,16 @@ export function NextWorkoutPreview({ exercises, historyVersion }: Props) {
       {report.completedCount === 0 && <p style={muted}>Sin sesiones completadas en el historial local de esta cuenta.</p>}
     </div>
   </section>;
+}
+
+function OptionalDecisionCard() {
+  const decision = getOptionalDecision();
+  const names = { recovery: 'Recuperación activa', core: 'Core + cardio', balance: 'Equilibrio muscular', conditioning: 'Acondicionamiento' };
+  return <div style={card}>
+    <strong style={{ fontSize: 20 }}>🔍 ¿Por qué esta sesión opcional?</strong>
+    <p><strong>Tipo:</strong> {names[decision.variant]}</p>
+    <p style={muted}><strong>Motivo real:</strong> {decision.reason}</p>
+    <p style={muted}>Recuperación: {decision.recoveryScore} · Core ponderado: {decision.coreWeightedSets.toFixed(1)} series · Umbral core: 3</p>
+    {decision.gaps.length > 0 && <p style={muted}>Otros grupos bajo 3 series ponderadas: {decision.gaps.map(g => `${g.muscle} (${g.weightedSets.toFixed(1)})`).join(', ')}</p>}
+  </div>;
 }
