@@ -473,7 +473,7 @@ if (window.location.pathname === '/audiotest') {
       {activeTab === 'train' && (
         <>
           {recoveryBanner}
-          <NextWorkoutPreview exercises={plan.exercises} historyVersion={historyVersion} />
+          <NextWorkoutPreview exercises={plan.exercises} historyVersion={historyVersion} planId={plan.id} />
         </>
       )}
 
