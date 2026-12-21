@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getHistory, getCloudSyncStatus } from '../storage/history';
 import { getMuscleWork } from '../coach/muscleWork';
 import type { MuscleGroup } from '../types/catalog';
-import './TrainingCalendar.css';
+
 
 type View = 'week' | 'month';
 const zone = 'America/Toronto';
