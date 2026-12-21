@@ -90,23 +90,46 @@ function optionalBalance(excludeIds: string[] = []): Exercise | undefined {
   })[0];
   return chosen ? toWorkoutExercise(chosen, 2) : undefined;
 }
-function buildOptional(duration: WorkoutDuration): WorkoutPlan {
+export type OptionalVariant = 'recovery' | 'core' | 'balance' | 'conditioning';
+export interface OptionalDecision {
+  variant: OptionalVariant;
+  reason: string;
+  recoveryScore: number;
+  coreWeightedSets: number;
+  gaps: { muscle: string; weightedSets: number }[];
+}
+// Single decision source for both the optional generator and the Train tab.
+export function getOptionalDecision(): OptionalDecision {
   const recovery = getRecoveryAdvice(getRecoveryEntries());
-  const lowRecovery = recovery.score < 0;
   const work = optionalCoverage();
-  const coreSets = work.core?.directSets ?? 0;
-  const balanceMuscles = ['chest', 'back', 'quadriceps', 'hamstrings', 'biceps', 'triceps'];
-  const hasCoverageGap = balanceMuscles.some(m => (work[m as keyof typeof work]?.directSets ?? 0) < 3);
-  // Recovery takes precedence; optional training complements completed sessions rather than rotating blindly.
-  const variant = lowRecovery ? 'recovery' : coreSets < 3 ? 'core' : hasCoverageGap ? 'balance' : 'conditioning';
+  const coreWeightedSets = work.core?.directSets ?? 0;
+  const muscles = ['chest', 'back', 'quadriceps', 'hamstrings', 'biceps', 'triceps'];
+  const gaps = muscles.map(muscle => ({ muscle, weightedSets: work[muscle as keyof typeof work]?.directSets ?? 0 }))
+    .filter(item => item.weightedSets < 3).sort((a, b) => a.weightedSets - b.weightedSets);
+  let variant: OptionalVariant;
+  let reason: string;
+  if (recovery.score < 0) {
+    variant = 'recovery'; reason = 'Recuperación baja: priorizar cardio suave sin accesorios de fuerza.';
+  } else if (coreWeightedSets < 3) {
+    variant = 'core'; reason = `Core con ${coreWeightedSets.toFixed(1)} series directas ponderadas, por debajo del umbral de 3.`;
+  } else if (gaps.length > 0) {
+    variant = 'balance'; reason = `Cobertura baja en ${gaps.map(g => g.muscle).join(', ')}: priorizar un accesorio complementario.`;
+  } else {
+    variant = 'conditioning'; reason = 'Cobertura muscular suficiente: priorizar acondicionamiento sin añadir series de core.';
+  }
+  return { variant, reason, recoveryScore: recovery.score, coreWeightedSets, gaps };
+}
+function buildOptional(duration: WorkoutDuration): WorkoutPlan {
+  const decision = getOptionalDecision();
+  const { variant } = decision;
   const machine = chooseCardio(variant === 'recovery' ? 'treadmill' : variant === 'conditioning' ? 'rower' : 'bike');
   const total = duration * 60;
   const warmSeconds = variant === 'recovery' ? Math.round(total * 0.55) : Math.round(total * 0.3);
   const exercises: Exercise[] = [cardio(machine, false, warmSeconds)];
   if (variant === 'balance') {
     const balance = optionalBalance(); if (balance) exercises.push(balance);
-    const core = optionalCore(); if (core && !exercises.some(ex => ex.id === core.id)) exercises.push(core);
-  } else if (variant === 'core' || variant === 'conditioning') {
+    // Balance fills the selected deficit. Core is added only in the core variant.
+  } else if (variant === 'core') {
     const core = optionalCore(); if (core) exercises.push(core);
   }
   const middleSeconds = exercises.slice(1).reduce((sum, ex) => sum + ex.sets * ((ex.mode === 'reps' ? 50 : ex.workSeconds ?? 30) + ex.restSeconds), 0);
