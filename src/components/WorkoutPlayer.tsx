@@ -7,7 +7,7 @@ import type { CatalogExercise } from '../types/catalog';
 import { ExerciseVisual } from './ExerciseVisual';
 import { getHoistSetup } from '../data/hoistSetups';
 import { findReplacements, type ReplacementReason } from '../coach/replacementEngine';
-import { completeWorkout, getLastSets, recordSet, recordCardio, startWorkout } from '../storage/history';
+import { completeWorkout, getLastSets, getLastCardio, recordSet, recordCardio, startWorkout } from '../storage/history';
 import { getProgressionAdvice } from '../coach/progressionEngine';
 import { closestAvailableLoad, formatLoad, stepAvailableLoad } from '../coach/loadEngine';
 import { getRecoveryAdvice } from '../coach/recoveryEngine';
@@ -86,6 +86,7 @@ const descriptor = useMemo(() => {
   return `${min}–${max} repeticiones${unilateral ? ' por lado' : ''}`;
 }, [ex, liveEffort]);
   const lastSets = useMemo(() => getLastSets(ex?.id ?? ''), [ex?.id]);
+  const lastCardio = useMemo(() => getLastCardio(ex?.id ?? ''), [ex?.id]);
   const usesLoad = ex?.loadType === 'external' || ex?.loadType === 'machine';
   const progression = useMemo(() => ex && usesLoad ? getProgressionAdvice(lastSets, ex) : null, [ex, lastSets, usesLoad]);
   const hoistSetup = ex?.equipment.includes('hoist') ? getHoistSetup(ex.id) : null;
@@ -234,6 +235,13 @@ const loadInstruction =
     ? restDraft?.weightValue ?? (restSameExercise ? weightValue : (restAdvice?.recommendedWeight ??
       Number(restNext.weightSuggestion?.match(/\d+(?:\.\d+)?/)?.[0] ?? 20))) : null;
   const restPreviousSet = recentConfirmed?.exerciseId === ex?.id ? recentConfirmed : null;
+  const restReps = restNext?.mode === 'reps' ? (() => {
+    const values = restNext.reps?.match(/\d+/g)?.map(Number) ?? [];
+    const reduction = LIVE_ADJUSTMENTS[liveEffort].repReduction;
+    const low = Math.max(1, (values[0] ?? 10) - reduction);
+    const high = Math.max(low, (values[1] ?? values[0] ?? 10) - reduction);
+    return `${low}${high > low ? `–${high}` : ''} repeticiones${exerciseCatalog.some(item => item.id === restNext.id && item.unilateral) ? ' por lado' : ''}`;
+  })() : null;
   const restHoistSetup = restNext?.equipment.includes('hoist') ? getHoistSetup(restNext.id) : null;
 const advanceToPending = () => {
   const next = nextPendingIndex(index);
@@ -534,15 +542,15 @@ const advanceToPending = () => {
               {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
           <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
           {restPreviousSet && <div className="progression-card" style={{ marginTop: 12, textAlign: 'left' }}>
-            <small>ACABAS DE COMPLETAR</small>
-            <strong>Serie {restPreviousSet.setNumber}: {restPreviousSet.reps != null ? `${restPreviousSet.reps} reps` : 'Completada'}{restPreviousSet.weightValue != null ? ` · ${restPreviousSet.weightValue} ${restPreviousSet.weightUnit ?? 'lb'}` : ''}</strong>
+            <small style={{ fontSize: 16 }}>✅ SERIE COMPLETADA</small>
+            <strong style={{ display: "block", fontSize: 20, marginTop: 5 }}>Serie {restPreviousSet.setNumber}: {restPreviousSet.reps != null ? `${restPreviousSet.reps} reps` : 'Completada'}{restPreviousSet.weightValue != null ? ` · ${restPreviousSet.weightValue} ${restPreviousSet.weightUnit ?? 'lb'}` : ''}</strong>
           </div>}
           {restNext ? <div className="progression-card" style={{ marginTop: 12, textAlign: 'left' }}>
-            <small>{restSameExercise ? 'PRÓXIMA SERIE' : 'PRÓXIMO EJERCICIO'}</small>
-            <h2 style={{ margin: '6px 0' }}>{restNext.nameEs}</h2>
-            <p style={{ margin: '0 0 8px', opacity: .85 }}>{restNext.nameEn}</p>
-            <p style={{ margin: '0 0 8px' }}>Serie {restSameExercise ? setNo + 1 : 1}/{restNext.sets} · {restNext.equipment.map(eq => equipmentNames[eq] ?? eq).join(' + ')}</p>
-            {restSuggestedLoad != null && <p style={{ margin: '8px 0' }}><strong>Peso para preparar: {restSuggestedLoad} {restDraft?.weightUnit ?? (restSameExercise ? weightUnit : restAdvice?.unit ?? restUnit)}</strong><br/><small>{restDraft || restSameExercise ? 'Último ajuste manual' : 'Sugerencia del Coach'}</small></p>}
+            <small style={{ fontSize: 16, fontWeight: 750, color: '#78e6b2' }}>{restSameExercise ? 'PRÓXIMA SERIE' : 'PRÓXIMO EJERCICIO'} {restSameExercise ? setNo + 1 : 1}/{restNext.sets}</small>
+            <h2 style={{ margin: '8px 0', fontSize: 'clamp(23px, 5.5vw, 28px)', lineHeight: 1.18 }}>{restNext.nameEs}</h2>
+            <a href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${restNext.nameEn} exercise`)}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', color: '#a9cbe0', fontSize: 17, textDecoration: 'underline', textUnderlineOffset: 4, marginBottom: 12 }}>🔎 {restNext.nameEn}</a>
+            {restSuggestedLoad != null && <p style={{ margin: '8px 0', fontSize: 20 }}><strong>Peso para preparar: {restSuggestedLoad} {restDraft?.weightUnit ?? (restSameExercise ? weightUnit : restAdvice?.unit ?? restUnit)}</strong></p>}
+            {restReps && <p style={{ margin: '8px 0', fontSize: 20 }}><strong>Repeticiones objetivo: {restReps}</strong></p>}
             {restNext.mode === 'cardio' && restNext.cardio && <p style={{ margin: '8px 0' }}>Configuración sugerida: {restNext.cardio.speedKph != null ? `${restNext.cardio.speedKph} km/h` : ''}{restNext.cardio.inclinePercent != null ? ` · ${restNext.cardio.inclinePercent}%` : ''}{restNext.cardio.crossRamp != null ? `CrossRamp ${restNext.cardio.crossRamp}` : ''}{restNext.cardio.resistance != null ? ` · Resistencia ${restNext.cardio.resistance}` : ''}</p>}
             {restNext.mode !== 'cardio' && <details key={`rest-visual-${restNext.id}`} style={detailsStyle}>
               <summary style={summaryStyle}>▶ Ver demostración del {restSameExercise ? 'ejercicio' : 'siguiente ejercicio'}</summary>
@@ -618,7 +626,20 @@ const advanceToPending = () => {
             {ex.cardio.resistance !== undefined && <span>Resistencia <b>{ex.cardio.resistance}</b></span>}
           </div>
         </details>}
-        {lastSets.length > 0 && <details key={`history-${ex.id}`} style={detailsStyle}>
+        {ex.mode === 'cardio' && (cardioIsTreadmill || cardioIsElliptical) && <details key={`cardio-history-${ex.id}`} style={detailsStyle}>
+          <summary style={{ ...summaryStyle, fontSize: 18 }}>Última sesión de cardio</summary>
+          {lastCardio?.cardio ? <div className="progression-card" style={{ fontSize: 18, lineHeight: 1.55 }}>
+            <div><strong>Duración:</strong> {fmt(lastCardio.cardio.durationSeconds)}</div>
+            {cardioIsTreadmill ? <>
+              <div><strong>Velocidad:</strong> {lastCardio.cardio.speedKph != null ? `${lastCardio.cardio.speedKph} km/h` : 'No registrada'}</div>
+              <div><strong>Inclinación:</strong> {lastCardio.cardio.inclinePercent != null ? `${lastCardio.cardio.inclinePercent}%` : 'No registrada'}</div>
+            </> : <>
+              <div><strong>CrossRamp:</strong> {lastCardio.cardio.crossRamp ?? 'No registrado'}</div>
+              <div><strong>Resistencia:</strong> {lastCardio.cardio.resistance ?? 'No registrada'}</div>
+            </>}
+          </div> : <p>Todavía no hay sesiones anteriores con parámetros registrados para esta máquina.</p>}
+        </details>}
+        {ex.mode !== 'cardio' && lastSets.length > 0 && <details key={`history-${ex.id}`} style={detailsStyle}>
           <summary style={summaryStyle}>Última sesión y progresión</summary>
           <div className="progression-card"><div className="last-sets">{lastSets.map(set => <div key={`${set.exerciseId}-${set.setNumber}`}>
             <span>Serie {set.setNumber}</span><b>{set.reps ?? '—'} reps{set.weightValue != null ? ` · ${set.weightValue} ${set.weightUnit ?? 'lb'}` : ''}</b>
@@ -666,10 +687,10 @@ const advanceToPending = () => {
   <div className="replace-sheet" style={{ maxHeight: "min(82dvh, 680px)", overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", paddingBottom: 20 }}>
     <button type="button" className="replace-close" aria-label="Cerrar" onClick={() => setMiniSettingsOpen(false)}><X/></button>
     <h2>Ajustes durante el entrenamiento</h2>
-    <p>Esfuerzo actual: afecta las próximas series, nunca las ya registradas.</p>
+    <p>Esfuerzo aplicado: <strong>{liveEffort === 'strong' ? 'Fuerte' : liveEffort === 'normal' ? 'Normal' : liveEffort === 'tired' ? 'Cansado' : 'Muy fatigado'}</strong>. Selecciona otro y pulsa Aplicar para cambiar las próximas series.</p>
     <div className="reason-grid">
       {([['strong','Fuerte'],['normal','Normal'],['tired','Cansado'],['exhausted','Muy fatigado']] as const).map(([value,label]) =>
-        <button type="button" key={value} aria-pressed={pendingEffort === value} onClick={() => setPendingEffort(value)}>{label}</button>
+        <button type="button" key={value} aria-pressed={pendingEffort === value} style={{ background: pendingEffort === value ? '#176b52' : undefined, color: pendingEffort === value ? '#fff' : undefined, border: pendingEffort === value ? '2px solid #7edfaf' : undefined, fontWeight: pendingEffort === value ? 800 : undefined }} onClick={() => setPendingEffort(value)}>{label}{liveEffort === value ? ' · Actual' : ''}</button>
       )}
     </div>
     <p>
