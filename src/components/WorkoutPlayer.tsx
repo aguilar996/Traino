@@ -487,7 +487,7 @@ const advanceToPending = () => {
     <section className="exercise-card" style={{ paddingBottom: 20 }}>
       <div className="pill">{phase === 'rest' ? 'DESCANSO' : phase === 'ready' ? 'PREPÁRATE' : ex.mode.toUpperCase()}</div>
       <h1>{phase === 'rest' ? 'Recupera y prepárate' : ex.nameEs}</h1>
-      {phase !== 'rest' && <p className="english">{ex.nameEn}</p>}
+      {phase !== 'rest' && (   <a     className="english"     href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${ex.nameEn} exercise`)}`}     target="_blank"     rel="noopener noreferrer"     style={{       display: 'inline-block',       textDecoration: 'underline',       textUnderlineOffset: 4,       cursor: 'pointer'     }}     aria-label={`Buscar imágenes de ${ex.nameEn}`}   >     🔎 {ex.nameEn}   </a> )}
       <div style={{ fontSize: 13, opacity: .85, marginBottom: 8 }}>Ejercicio {index + 1}/{sessionExercises.length} · Serie {setNo}/{ex.sets}</div>
 
       {phase !== 'rest' && <div className="machine-settings" style={{ marginBottom: 10 }}>
