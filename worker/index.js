@@ -230,6 +230,42 @@ async function getAuthenticatedUser(request, env) {
 }
 
 // =====================================================
+  // =====================================================
+  // AUTOMATIC ACCOUNT PROVISIONING (AFTER VERIFIED ACCESS JWT)
+  // =====================================================
+  async function provisionAuthenticatedUser(identity, env) {
+    // Existing identities are never modified. The stable, opaque ID makes
+    // concurrent first logins idempotent without using email as a primary key.
+    const bytes = await crypto.subtle.digest(
+      'SHA-256', new TextEncoder().encode(identity.sub)
+    );
+    const userId = 'usr_' + Array.from(new Uint8Array(bytes))
+      .map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const prefix = typeof identity.email === 'string'
+      ? identity.email.split('@')[0].replace(/[._-]+/g, ' ').trim() : '';
+    const displayName = prefix.slice(0, 60) || 'Usuario Traino';
+
+    // D1 batch executes both statements in a single transaction.
+    // The identity mapping is the authoritative source on subsequent logins.
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO users (id, display_name)
+        VALUES (?, ?)
+        ON CONFLICT(id) DO NOTHING
+      `).bind(userId, displayName),
+      env.DB.prepare(`
+        INSERT INTO user_identities (access_sub, user_id)
+        VALUES (?, ?)
+        ON CONFLICT(access_sub) DO NOTHING
+      `).bind(identity.sub, userId)
+    ]);
+    return env.DB.prepare(`
+      SELECT u.id, u.display_name
+      FROM user_identities i
+      INNER JOIN users u ON u.id = i.user_id
+      WHERE i.access_sub = ?
+    `).bind(identity.sub).first();
+  }
 // VALIDATION
 // =====================================================
 
@@ -716,10 +752,19 @@ if (
         }, 401);
       }
 
-      return json({
-        ok: true,
-        authenticated: true,
-        identity: account.identity,
+        if (!account.user) {
+          try {
+            account.user = await provisionAuthenticatedUser(account.identity, env);
+            if (!account.user) throw new Error('Provisioning returned no user');
+          } catch (error) {
+            console.error('[Traino] User provisioning failed:', error);
+            return json({ ok: false, authenticated: true, error: 'Account provisioning unavailable' }, 503);
+          }
+        }
+        return json({
+          ok: true,
+          authenticated: true,
+          identity: account.identity,
         user: account.user
           ? {
               id: account.user.id,
