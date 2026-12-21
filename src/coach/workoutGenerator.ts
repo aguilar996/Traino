@@ -107,11 +107,21 @@ function scoreExercise(
   return score;
 }
 
+// Compound exercises with the same movement pattern are functional duplicates
+// even when their equipment differs (e.g. dumbbell and kettlebell shoulder press).
+function hasCompoundPatternDuplicate(exercise: CatalogExercise, selected: CatalogExercise[]): boolean {
+  return exercise.compound && selected.some(item => item.compound && item.movement === exercise.movement);
+}
+function newMuscleCoverageBonus(exercise: CatalogExercise, selected: CatalogExercise[]): number {
+  const covered = new Set(selected.flatMap(item => item.primaryMuscles));
+  return exercise.primaryMuscles.reduce((bonus, muscle) => bonus + (covered.has(muscle) ? 0 : 14), 0);
+}
 function candidates(selected: CatalogExercise[]) {
   return exerciseCatalog.filter(exercise =>
     exercise.mode !== 'cardio' &&
     isExerciseAllowed(exercise.id) &&
-    !selected.some(item => item.id === exercise.id)
+      !selected.some(item => item.id === exercise.id) &&
+    !hasCompoundPatternDuplicate(exercise, selected)
   );
 }
 
@@ -137,10 +147,10 @@ function pickBestStructural(
   recentWork: ReturnType<typeof getRecentMuscleWork>, history: WorkoutHistoryEntry[], lowRecovery: boolean
 ) {
   return candidates(selected)
-    .filter(exercise => exercise.compound)
+      .filter(exercise => exercise.compound)
     .sort((a, b) =>
-      scoreExercise(b, selected, plan, recentWork, history, lowRecovery, false) -
-      scoreExercise(a, selected, plan, recentWork, history, lowRecovery, false) ||
+      (scoreExercise(b, selected, plan, recentWork, history, lowRecovery, false) + newMuscleCoverageBonus(b, selected)) -
+      (scoreExercise(a, selected, plan, recentWork, history, lowRecovery, false) + newMuscleCoverageBonus(a, selected)) ||
       a.id.localeCompare(b.id)
     )[0];
 }
