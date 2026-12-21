@@ -9,7 +9,7 @@ import { getRecoveryEntries } from '../storage/recovery';
 import { getAdaptivePlanDecision } from '../storage/adaptivePlan';
 import { getRecoveryAdvice } from './recoveryEngine';
 import { getHistory } from '../storage/history';
-import { getRecentMuscleWork, getEffectiveSets } from './muscleWork';
+import { getMuscleWork, getEffectiveSets, type MuscleWorkSummary } from './muscleWork';
 
 type MainPlan = Exclude<PlanId, 'OPTIONAL'>;
 type Role = 'lower' | 'push' | 'pull' | 'structural';
@@ -42,7 +42,36 @@ function recentExposure(id: string, history: WorkoutHistoryEntry[]) {
   };
 }
 
-function musclePriority(muscle: MuscleGroup, recentWork: ReturnType<typeof getRecentMuscleWork>): number {
+// Two calendar weeks, with current-week sets weighted more heavily.
+// Only completed sessions count. This works even if A/B/C crosses a week boundary.
+function coverageHistory(history: WorkoutHistoryEntry[], now = new Date()): MuscleWorkSummary {
+  const startCurrent = new Date(now);
+  startCurrent.setDate(startCurrent.getDate() - ((startCurrent.getDay() + 6) % 7));
+  startCurrent.setHours(0, 0, 0, 0);
+  const startPrevious = new Date(startCurrent);
+  startPrevious.setDate(startPrevious.getDate() - 7);
+  const completed = history.filter(item => Boolean(item.completedAt));
+  const current = getMuscleWork(completed.filter(item => new Date(item.completedAt!) >= startCurrent && new Date(item.completedAt!) <= now));
+  const previous = getMuscleWork(completed.filter(item => new Date(item.completedAt!) >= startPrevious && new Date(item.completedAt!) < startCurrent));
+  const result: MuscleWorkSummary = {};
+  for (const muscle of trackedMuscles) {
+    result[muscle] = {
+      directSets: (current[muscle]?.directSets ?? 0) + 0.5 * (previous[muscle]?.directSets ?? 0),
+      indirectSets: (current[muscle]?.indirectSets ?? 0) + 0.5 * (previous[muscle]?.indirectSets ?? 0)
+    };
+  }
+  return result;
+}
+function projectedDirect(muscle: MuscleGroup, selected: CatalogExercise[]): number {
+  return selected.reduce((total, item) => total + (item.primaryMuscles.includes(muscle) ? (item.compound ? 3 : 2) : 0), 0);
+}
+function recentMusclePenalty(exercise: CatalogExercise, history: WorkoutHistoryEntry[]): number {
+  const last = strengthHistory(history)[0];
+  if (!last) return 0;
+  const lastMuscles = new Set(last.sets.flatMap(set => exerciseCatalog.find(item => item.id === set.exerciseId)?.primaryMuscles ?? []));
+  return exercise.primaryMuscles.reduce((penalty, muscle) => penalty + (lastMuscles.has(muscle) ? 10 : 0), 0);
+}
+function musclePriority(muscle: MuscleGroup, recentWork: MuscleWorkSummary): number {
   if (muscle === 'cardio' || muscle === 'forearms') return 0;
   const work = recentWork[muscle];
   const direct = work?.directSets ?? 0;
@@ -76,7 +105,7 @@ function scoreExercise(
   exercise: CatalogExercise,
   selected: CatalogExercise[],
   plan: MainPlan,
-  recentWork: ReturnType<typeof getRecentMuscleWork>,
+  recentWork: MuscleWorkSummary,
   history: WorkoutHistoryEntry[],
   lowRecovery: boolean,
   directFocus: boolean
@@ -91,7 +120,14 @@ function scoreExercise(
     score += musclePriority(muscle, recentWork) * 0.18;
   }
 
-  // Labels influence close choices, but cannot override a real muscular deficit.
+      // Projected coverage matters while constructing this very session.
+    for (const muscle of exercise.primaryMuscles) {
+      const projected = projectedDirect(muscle, selected);
+      if (projected === 0) score += 12;
+      else score -= projected * 9;
+    }
+    score -= recentMusclePenalty(exercise, history);
+    // Labels influence close choices, but cannot override a real muscular deficit.
   if (labelBias[plan].movements.includes(exercise.movement)) score += 4;
   if (exercise.equipment.some(eq => labelBias[plan].equipment.includes(eq))) score += 2;
 
@@ -129,7 +165,7 @@ function pickRole(
   role: Role,
   selected: CatalogExercise[],
   plan: MainPlan,
-  recentWork: ReturnType<typeof getRecentMuscleWork>,
+  recentWork: MuscleWorkSummary,
   history: WorkoutHistoryEntry[],
   lowRecovery: boolean
 ) {
@@ -144,7 +180,7 @@ function pickRole(
 
 function pickBestStructural(
   selected: CatalogExercise[], plan: MainPlan,
-  recentWork: ReturnType<typeof getRecentMuscleWork>, history: WorkoutHistoryEntry[], lowRecovery: boolean
+  recentWork: MuscleWorkSummary, history: WorkoutHistoryEntry[], lowRecovery: boolean
 ) {
   return candidates(selected)
       .filter(exercise => exercise.compound)
@@ -161,21 +197,24 @@ function plannedDirectSets(muscle: MuscleGroup, selected: CatalogExercise[]): nu
 }
 
 function pickDirectAccessory(
-  recentWork: ReturnType<typeof getRecentMuscleWork>, selected: CatalogExercise[],
+  recentWork: MuscleWorkSummary, selected: CatalogExercise[],
   plan: MainPlan = 'A', history: WorkoutHistoryEntry[] = getHistory(), lowRecovery = false
 ): CatalogExercise | undefined {
   return candidates(selected)
     .filter(exercise => !exercise.compound && exercise.mode === 'reps' &&
       exercise.primaryMuscles.some(muscle => trackedMuscles.includes(muscle)))
     .map(exercise => {
-      const projectedPenalty = exercise.primaryMuscles.reduce((total, muscle) => {
+              const projectedPenalty = exercise.primaryMuscles.reduce((total, muscle) => {
         const alreadyPlanned = plannedDirectSets(muscle, selected);
         // Once this plan already gives a lagging muscle ~2 direct sets, prefer another gap.
-        return total + (alreadyPlanned >= 2 ? 45 : 0) + (alreadyPlanned >= 4 ? 30 : 0);
+                  const recent = recentWork[muscle]?.directSets ?? 0;
+          return total + (alreadyPlanned >= 2 ? 45 : 0) + (alreadyPlanned >= 4 ? 30 : 0)
+            + (recent >= 2 ? 12 : 0) + (recent >= 4 ? 20 : 0);
       }, 0);
       return {
         exercise,
-        priority: scoreExercise(exercise, selected, plan, recentWork, history, lowRecovery, true) - projectedPenalty
+                  priority: scoreExercise(exercise, selected, plan, recentWork, history, lowRecovery, true) - projectedPenalty
+            + (exercise.primaryMuscles.includes('core') && plannedDirectSets('core', selected) === 0 && (recentWork.core?.directSets ?? 0) < 2 ? 50 : 0)
       };
     })
     .filter(item => item.priority > 0)
@@ -184,7 +223,7 @@ function pickDirectAccessory(
 
 export function getDirectAccessoryDiagnostic() {
   const history = getHistory();
-  const recentWork = getRecentMuscleWork(history, 7);
+      const recentWork = coverageHistory(history);
   const exercise = pickDirectAccessory(recentWork, [], 'A', history);
   if (!exercise) return null;
   return {
@@ -211,7 +250,7 @@ export function toWorkoutExercise(exercise: CatalogExercise, sets: number): Exer
 
 export function generateStrengthBlock(plan: MainPlan, duration: WorkoutDuration): Exercise[] {
   const history = getHistory();
-  const recentWork = getRecentMuscleWork(history, 7);
+    const recentWork = coverageHistory(history);
   const recovery = getRecoveryAdvice(getRecoveryEntries());
   const decision = getAdaptivePlanDecision();
   const lowRecovery = recovery.score < 0;
@@ -255,7 +294,7 @@ export function generateStrengthBlock(plan: MainPlan, duration: WorkoutDuration)
 }
 
 export function getCoachPlanExplanation(plan: MainPlan): string[] {
-  const work = getRecentMuscleWork(getHistory(), 7);
+    const work = coverageHistory(getHistory());
   const recovery = getRecoveryAdvice(getRecoveryEntries());
   const gaps = trackedMuscles
     .filter(muscle => (work[muscle]?.directSets ?? 0) === 0)
@@ -263,7 +302,7 @@ export function getCoachPlanExplanation(plan: MainPlan): string[] {
   return [
     `Plan ${plan}: etiqueta de rotación; la selección real prioriza tu cobertura muscular reciente.`,
     gaps.length
-      ? `Prioridades sin trabajo directo en 7 días: ${gaps.slice(0, 5).join(', ')}.`
+      ? `Prioridades con baja cobertura entre esta semana y la anterior: ${gaps.slice(0, 5).join(', ')}.`
       : 'Hay trabajo directo registrado en los principales grupos musculares.',
     recovery.message,
     'La sesión conserva tren inferior, empuje y tirón, y utiliza los demás espacios para corregir déficits.'
