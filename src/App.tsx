@@ -472,23 +472,12 @@ if (window.location.pathname === '/audiotest') {
 
       {activeTab === 'train' && (
         <>
-          <section>
-            <span className="eyebrow">ENTRENAR</span>
-
-            <h2>Tu próxima sesión</h2>
-
-            <p>
-              Entrenamiento preparado según tu rotación, Recovery y decisiones adaptativas.
-            </p>
-          </section>
-
-          {renderTrainingCard()}
           {recoveryBanner}
           <NextWorkoutPreview exercises={plan.exercises} historyVersion={historyVersion} />
         </>
       )}
 
-              {activeTab === 'plan' && <TrainingCalendar historyVersion={historyVersion} />}
+      {activeTab === 'plan' && <TrainingCalendar historyVersion={historyVersion} />}
 {activeTab === 'settings' && (
         <>
           <section>
