@@ -51,7 +51,7 @@ export function saveTrainoAudioSettings(value: TrainoAudioSettings) {
 function ambient() {
   const nav = navigator as Navigator & { audioSession?: { type: string } };
   if (!nav.audioSession) { diagnostic('ambient-unavailable'); return; }
-  try { if (nav.audioSession.type !== 'playback') nav.audioSession.type = 'playback'; diagnostic('ambient-set', { detail: nav.audioSession.type }); }
+  try { if (nav.audioSession.type !== 'ambient') nav.audioSession.type = 'ambient'; diagnostic('ambient-set', { detail: nav.audioSession.type }); }
   catch (error) { diagnostic('ambient-error', { detail: String(error) }); }
 }
 function tone(freq: number, duration = .19, delay = 0) {
