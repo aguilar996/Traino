@@ -809,3 +809,17 @@ if (typeof window !== 'undefined') {
     void flushCloudQueue();
   }, 1000);
 }
+
+// Latest completed cardio block with actual machine parameters, independent of strength history.
+export function getLastCardio(exerciseId: string): SetResult | null {
+  const workouts = readAll()
+    .filter(workout => workout.completedAt)
+    .sort((a, b) => new Date(b.completedAt!).getTime() - new Date(a.completedAt!).getTime());
+  for (const workout of workouts) {
+    const matching = workout.sets
+      .filter(set => set.exerciseId === exerciseId && set.cardio && Number.isFinite(set.cardio.durationSeconds))
+      .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+    if (matching.length) return matching[0];
+  }
+  return null;
+}
