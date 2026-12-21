@@ -26,6 +26,7 @@ import { getHistory, pullCloudHistory } from './storage/history';
 import { getContinuousPlan } from './coach/continuousPlanner';
 
 import { WeeklyDots } from './components/WeeklyDots';
+import { TrainingCalendar } from './components/TrainingCalendar';
 
 import { VolumeReview } from './components/VolumeReview';
 
@@ -484,43 +485,8 @@ if (window.location.pathname === '/audiotest') {
         </>
       )}
 
-      {activeTab === 'plan' && (
-        <>
-          <section>
-            <span className="eyebrow">PLAN</span>
-
-            <h2>Plan de adaptación</h2>
-
-            <p>
-              La duración y la carga de trabajo evolucionan con tu historial y recuperación.
-            </p>
-
-            <div className="roadmap">
-              <div className={duration === 30 ? 'active' : ''}>
-                Base <b>30 min</b>
-              </div>
-
-              <div className={duration === 45 ? 'active' : ''}>
-                Progresión <b>45 min</b>
-              </div>
-            </div>
-          </section>
-
-          <section className="week-card">
-            <div>
-              <span>ESTA SEMANA</span>
-              <h2>{weeklyDone} de 3 principales</h2>
-            </div>
-
-            <WeeklyDots
-              main={status.main}
-              optional={status.optional}
-            />
-          </section>
-        </>
-      )}
-
-      {activeTab === 'settings' && (
+              {activeTab === 'plan' && <TrainingCalendar historyVersion={historyVersion} />}
+{activeTab === 'settings' && (
         <>
           <section>
             <span className="eyebrow">AJUSTES</span>
