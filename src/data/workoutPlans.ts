@@ -91,11 +91,14 @@ function optionalBalance(excludeIds: string[] = []): Exercise | undefined {
   return chosen ? toWorkoutExercise(chosen, 2) : undefined;
 }
 function buildOptional(duration: WorkoutDuration): WorkoutPlan {
-  const history = getHistory();
-  const completedOptional = history.filter(w => w.completedAt && /opcional|optional/i.test(w.workoutName)).length;
   const recovery = getRecoveryAdvice(getRecoveryEntries());
   const lowRecovery = recovery.score < 0;
-  const variant = lowRecovery ? 'recovery' : completedOptional % 3 === 0 ? 'balance' : completedOptional % 3 === 1 ? 'core' : 'conditioning';
+  const work = optionalCoverage();
+  const coreSets = work.core?.directSets ?? 0;
+  const balanceMuscles = ['chest', 'back', 'quadriceps', 'hamstrings', 'biceps', 'triceps'];
+  const hasCoverageGap = balanceMuscles.some(m => (work[m as keyof typeof work]?.directSets ?? 0) < 3);
+  // Recovery takes precedence; optional training complements completed sessions rather than rotating blindly.
+  const variant = lowRecovery ? 'recovery' : coreSets < 3 ? 'core' : hasCoverageGap ? 'balance' : 'conditioning';
   const machine = chooseCardio(variant === 'recovery' ? 'treadmill' : variant === 'conditioning' ? 'rower' : 'bike');
   const total = duration * 60;
   const warmSeconds = variant === 'recovery' ? Math.round(total * 0.55) : Math.round(total * 0.3);
@@ -108,7 +111,9 @@ function buildOptional(duration: WorkoutDuration): WorkoutPlan {
   }
   const middleSeconds = exercises.slice(1).reduce((sum, ex) => sum + ex.sets * ((ex.mode === 'reps' ? 50 : ex.workSeconds ?? 30) + ex.restSeconds), 0);
   const finishSeconds = Math.max(180, total - warmSeconds - 20 - middleSeconds);
-  exercises.push(cardio(machine, true, finishSeconds));
+  // Prefer a different available cardio machine for the finisher, as in main Full Body sessions.
+  const finishMachine = cardioMachines.find(m => m !== machine && isExerciseAllowed(`cardio-${m}`)) ?? machine;
+  exercises.push(cardio(finishMachine, true, finishSeconds));
   const titles = {
     recovery: ['Recuperación activa opcional', 'Cardio suave y recuperación, sin perseguir fatiga.'],
     balance: ['Equilibrio muscular opcional', 'Accesorios para grupos menos trabajados y cardio.'],
