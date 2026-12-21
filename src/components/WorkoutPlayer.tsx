@@ -240,7 +240,7 @@ const loadInstruction =
     const reduction = LIVE_ADJUSTMENTS[liveEffort].repReduction;
     const low = Math.max(1, (values[0] ?? 10) - reduction);
     const high = Math.max(low, (values[1] ?? values[0] ?? 10) - reduction);
-    return `${low}${high > low ? `–${high}` : ''} repeticiones${exerciseCatalog.some(item => item.id === restNext.id && item.unilateral) ? ' por lado' : ''}`;
+    return `${low}${high > low ? `–${high}` : ''}${exerciseCatalog.some(item => item.id === restNext.id && item.unilateral) ? ' por lado' : ''}`;
   })() : null;
   const restHoistSetup = restNext?.equipment.includes('hoist') ? getHoistSetup(restNext.id) : null;
 const advanceToPending = () => {
@@ -501,7 +501,7 @@ const advanceToPending = () => {
       {phase !== 'rest' && <div className="machine-settings" style={{ marginBottom: 10 }}>
         <strong>Equipo y objetivo</strong>
         <span className="full-span"><b>{ex.equipment.map(eq => equipmentNames[eq] ?? eq).join(' + ')}</b></span>
-        <span className="full-span">Objetivo <b>{isAdaptiveFinisher ? fmt(seconds) : descriptor}</b></span>
+        <span className="full-span">Objetivo <b style={{ fontSize: 21 }}>{isAdaptiveFinisher ? fmt(seconds) : descriptor}</b></span>
       </div>}
 
       {phase !== 'rest' && finisherNotice && ex.id.endsWith('-finisher') && <div className="traino-cardio-brief">
@@ -542,15 +542,15 @@ const advanceToPending = () => {
               {phase === 'rest' ? <div className="rest-focus" style={{ padding: '12px 0' }}>
           <small>DESCANSO</small><div className="rest-clock">{fmt(seconds)}</div>
           {restPreviousSet && <div className="progression-card" style={{ marginTop: 12, textAlign: 'left' }}>
-            <small style={{ fontSize: 16 }}>✅ SERIE COMPLETADA</small>
-            <strong style={{ display: "block", fontSize: 20, marginTop: 5 }}>Serie {restPreviousSet.setNumber}: {restPreviousSet.reps != null ? `${restPreviousSet.reps} reps` : 'Completada'}{restPreviousSet.weightValue != null ? ` · ${restPreviousSet.weightValue} ${restPreviousSet.weightUnit ?? 'lb'}` : ''}</strong>
+            <small style={{ fontSize: 14 }}>✅ SERIE COMPLETADA</small>
+            <strong style={{ display: "block", fontSize: 17, marginTop: 5 }}>Serie {restPreviousSet.setNumber}: {restPreviousSet.reps != null ? `${restPreviousSet.reps} reps` : 'Completada'}{restPreviousSet.weightValue != null ? ` · ${restPreviousSet.weightValue} ${restPreviousSet.weightUnit ?? 'lb'}` : ''}</strong>
           </div>}
           {restNext ? <div className="progression-card" style={{ marginTop: 12, textAlign: 'left' }}>
             <small style={{ fontSize: 16, fontWeight: 750, color: '#78e6b2' }}>{restSameExercise ? 'PRÓXIMA SERIE' : 'PRÓXIMO EJERCICIO'} {restSameExercise ? setNo + 1 : 1}/{restNext.sets}</small>
-            <h2 style={{ margin: '8px 0', fontSize: 'clamp(23px, 5.5vw, 28px)', lineHeight: 1.18 }}>{restNext.nameEs}</h2>
+            <h2 style={{ margin: '8px 0', fontSize: 'clamp(21px, 5vw, 25px)', lineHeight: 1.18 }}>{restNext.nameEs}</h2>
             <a href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${restNext.nameEn} exercise`)}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', color: '#a9cbe0', fontSize: 17, textDecoration: 'underline', textUnderlineOffset: 4, marginBottom: 12 }}>🔎 {restNext.nameEn}</a>
-            {restSuggestedLoad != null && <p style={{ margin: '8px 0', fontSize: 20 }}><strong>Peso para preparar: {restSuggestedLoad} {restDraft?.weightUnit ?? (restSameExercise ? weightUnit : restAdvice?.unit ?? restUnit)}</strong></p>}
-            {restReps && <p style={{ margin: '8px 0', fontSize: 20 }}><strong>Repeticiones objetivo: {restReps}</strong></p>}
+            {restSuggestedLoad != null && <p style={{ margin: '8px 0', fontSize: 20 }}><strong>Peso para preparar:</strong> {restSuggestedLoad} {restDraft?.weightUnit ?? (restSameExercise ? weightUnit : restAdvice?.unit ?? restUnit)}</p>}
+            {restReps && <p style={{ margin: '8px 0', fontSize: 20 }}><strong>Repeticiones objetivo:</strong> {restReps}</p>}
             {restNext.mode === 'cardio' && restNext.cardio && <p style={{ margin: '8px 0' }}>Configuración sugerida: {restNext.cardio.speedKph != null ? `${restNext.cardio.speedKph} km/h` : ''}{restNext.cardio.inclinePercent != null ? ` · ${restNext.cardio.inclinePercent}%` : ''}{restNext.cardio.crossRamp != null ? `CrossRamp ${restNext.cardio.crossRamp}` : ''}{restNext.cardio.resistance != null ? ` · Resistencia ${restNext.cardio.resistance}` : ''}</p>}
             {restNext.mode !== 'cardio' && <details key={`rest-visual-${restNext.id}`} style={detailsStyle}>
               <summary style={summaryStyle}>▶ Ver demostración del {restSameExercise ? 'ejercicio' : 'siguiente ejercicio'}</summary>
@@ -571,11 +571,11 @@ const advanceToPending = () => {
           </div> : <p>Último descanso · Después verás el resumen del entrenamiento.</p>}
         </div> : <>
         {ex.mode === 'reps' && usesLoad && <div className="weight-panel" style={{ marginBottom: 10 }}>
-          <span>{progression?.recommendedWeight != null ? `Carga inicial sugerida: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
+          <span style={{ fontSize: 16 }}>{progression?.recommendedWeight != null ? `Carga inicial sugerida: ${progression.recommendedWeight} ${progression.unit ?? weightUnit}` : `Carga inicial sugerida: ${ex.weightSuggestion ?? formatLoad(ex, weightValue)}`} · Peso usado</span>
           <div className="weight-stepper">
-            <button type="button" aria-label="Reducir peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, -1)?.value ?? v)}>−</button>
-            <strong>{formatLoad(ex, weightValue)}</strong>
-            <button type="button" aria-label="Aumentar peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, 1)?.value ?? v)}>+</button>
+            <button type="button" style={{ width: 54, height: 54, minWidth: 54, fontSize: 27 }} aria-label="Reducir peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, -1)?.value ?? v)}>−</button>
+            <strong style={{ fontSize: 30 }}>{formatLoad(ex, weightValue)}</strong>
+            <button type="button" style={{ width: 54, height: 54, minWidth: 54, fontSize: 27 }} aria-label="Aumentar peso" onClick={() => setWeightValue(v => stepAvailableLoad(ex, v, 1)?.value ?? v)}>+</button>
           </div>
         </div>}
         {ex.equipment.includes('plyobox') && <div className="weight-panel" style={{ marginBottom: 10 }}>
