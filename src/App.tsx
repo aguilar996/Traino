@@ -27,6 +27,7 @@ import { getContinuousPlan } from './coach/continuousPlanner';
 
 import { WeeklyDots } from './components/WeeklyDots';
 import { TrainingCalendar } from './components/TrainingCalendar';
+import { NextWorkoutPreview } from './components/NextWorkoutPreview';
 
 import { VolumeReview } from './components/VolumeReview';
 
@@ -482,6 +483,8 @@ if (window.location.pathname === '/audiotest') {
           </section>
 
           {renderTrainingCard()}
+          {recoveryBanner}
+          <NextWorkoutPreview exercises={plan.exercises} historyVersion={historyVersion} />
         </>
       )}
 
