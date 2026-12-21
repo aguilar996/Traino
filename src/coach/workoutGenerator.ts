@@ -135,7 +135,7 @@ function scoreExercise(
   if (selected.some(item => item.primaryMuscles.some(muscle => exercise.primaryMuscles.includes(muscle)))) score -= 10;
 
   const exposure = recentExposure(exercise.id, history);
-  if (exposure.lastIndex === 0) score -= 14;
+  if (exposure.lastIndex === 0) score -= 22;
   if (exposure.lastIndex === 1) score -= 5;
   score -= Math.max(0, exposure.count - 2) * 5;
   if (exposure.count === 1 || exposure.count === 2) score += 2;
@@ -200,10 +200,15 @@ function pickDirectAccessory(
   recentWork: MuscleWorkSummary, selected: CatalogExercise[],
   plan: MainPlan = 'A', history: WorkoutHistoryEntry[] = getHistory(), lowRecovery = false
 ): CatalogExercise | undefined {
-  return candidates(selected)
+  const pool = candidates(selected)
     .filter(exercise => !exercise.compound && exercise.mode === 'reps' &&
-      exercise.primaryMuscles.some(muscle => trackedMuscles.includes(muscle)))
-    .map(exercise => {
+      exercise.primaryMuscles.some(muscle => trackedMuscles.includes(muscle)));
+  const unmet = new Set(trackedMuscles.filter(muscle =>
+    muscle !== 'calves' && muscle !== 'shoulders' &&
+    (recentWork[muscle]?.directSets ?? 0) + projectedDirect(muscle, selected) < 3
+  ));
+  const alternativeAvailable = pool.some(exercise => exercise.primaryMuscles.some(muscle => unmet.has(muscle)));
+  return pool.map(exercise => {
               const projectedPenalty = exercise.primaryMuscles.reduce((total, muscle) => {
         const alreadyPlanned = plannedDirectSets(muscle, selected);
         // Once this plan already gives a lagging muscle ~2 direct sets, prefer another gap.
@@ -214,6 +219,8 @@ function pickDirectAccessory(
       return {
         exercise,
                   priority: scoreExercise(exercise, selected, plan, recentWork, history, lowRecovery, true) - projectedPenalty
+            + (exercise.primaryMuscles.some(muscle => unmet.has(muscle)) ? 32 : 0)
+            - (alternativeAvailable && exercise.primaryMuscles.includes('calves') ? 90 : 0)
             + (exercise.primaryMuscles.includes('core') && plannedDirectSets('core', selected) === 0 && (recentWork.core?.directSets ?? 0) < 2 ? 50 : 0)
       };
     })
@@ -264,7 +271,15 @@ export function generateStrengthBlock(plan: MainPlan, duration: WorkoutDuration)
 
   // 45-minute sessions receive one additional compound selected by current need.
   if (duration === 45) {
-    const structural = pickBestStructural(selected, plan, recentWork, history, lowRecovery);
+    const hinge = selected.some(item => item.movement === 'hinge');
+    const knee = selected.some(item => ['squat', 'lunge', 'step'].includes(item.movement));
+    const quads = (recentWork.quadriceps?.directSets ?? 0) + projectedDirect('quadriceps', selected);
+    const kneeOption = hinge && !knee && quads < 6
+      ? candidates(selected).filter(item => item.compound && ['squat', 'lunge', 'step'].includes(item.movement))
+          .sort((a, b) => scoreExercise(b, selected, plan, recentWork, history, lowRecovery, false)
+            - scoreExercise(a, selected, plan, recentWork, history, lowRecovery, false) || a.id.localeCompare(b.id))[0]
+      : undefined;
+    const structural = kneeOption ?? pickBestStructural(selected, plan, recentWork, history, lowRecovery);
     if (structural) selected.push(structural);
   }
 
